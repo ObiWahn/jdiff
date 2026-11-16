@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -288,16 +287,12 @@ type popupBox struct {
 // of the page that has an action decides, a two-way action shows once, an
 // action without a row is left out.
 func keyBox(km *keys.Map, page, title string, actions ...string) popup.Box {
-	return popup.NewBox(title, km.Keymap, page, actions, nil)
+	return popup.NewBox(title, km.Keymap, page).SetTop(actions...)
 }
 
-// plainBox returns the box titled title without keys: what its frame's Top
-// shows, a note (note) or nothing.
-func plainBox(title string) popup.Box { return popup.Box{Frame: popup.Frame{Title: title}} }
-
-// note returns text as a key of a border, standing alone: what is no key but
-// is shown among them, as where a popup stands.
-func note(text string) key.Binding { return key.NewBinding(key.WithKeys(text), key.WithHelp(text, "")) }
+// plainBox returns the box titled title without keys: what its frame shows
+// in the top border, a note (SetNote) or nothing.
+func plainBox(title string) popup.Box { return popup.NewBox(title, nil, "") }
 
 // printed returns b with its message printable.
 func printed(b popup.Box) popup.Box { return b.SetMsg(printable(b.Msg)) }
@@ -306,8 +301,8 @@ func printed(b popup.Box) popup.Box { return b.SetMsg(printable(b.Msg)) }
 // they and the texts of its borders need, at least least columns inside, up
 // to width. A line wider than that is cut with ….
 func popupWidth(b popup.Box, lines []string, least, width int) int {
-	_, outer, _ := printed(b).Fit(strings.Join(lines, "\n"), popup.Size{W: least}, popup.Size{W: width})
-	return outer.W
+	w := max(least, lipgloss.Width(strings.Join(lines, "\n")))
+	return printed(b).Layout(popup.Size{W: w}, popup.Size{W: width}).Outer.W
 }
 
 // drawn returns p drawn, its frame in the colors of t: the rows between its

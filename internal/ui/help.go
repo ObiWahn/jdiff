@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -159,8 +158,7 @@ func (h *Help) wrap() {
 			h.rows = append(h.rows, wrapRows(key, keyW+4, b.what, inner, lipgloss.NewStyle())...)
 		}
 	}
-	_, outer, _ := plainBox("keys").Fit(strings.Join(h.rows, "\n"), popup.Size{}, popup.Size{W: h.width})
-	h.boxWidth = outer.W
+	h.boxWidth = plainBox("keys").Fit(strings.Join(h.rows, "\n"), popup.Size{W: h.width}).Outer.W
 }
 
 // wrapRows returns the rows of text in style after prefix, which is indent
@@ -192,7 +190,7 @@ func (h *Help) frame() string {
 	lines := windowAt(h.top, h.boxHeight()-2, len(h.rows)).rows(t, len(h.rows), func(i int) string { return h.rows[i] })
 	b := plainBox("keys")
 	if h.boxHeight()-2 < len(h.rows) {
-		b.Top = []key.Binding{note(fmt.Sprintf("%d/%d", h.top+1, len(h.rows)))} // where it stands
+		b = b.SetNote(fmt.Sprintf("%d/%d", h.top+1, len(h.rows))) // where it stands
 	}
 	return popupBox{b, lines, h.boxWidth, h.boxHeight()}.over(t, base, h.width)
 }

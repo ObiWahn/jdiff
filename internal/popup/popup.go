@@ -8,13 +8,14 @@
 //	╰─── ctrl+↑↓ move · / search ─╯
 //
 // A message (Frame.Msg) takes the place of the bottom keys. It only draws:
-// the keys it shows are those the caller handles. Draw the result over the
-// screen with the overlay package. A Box is a frame whose keys come from a
-// keymap (internal/keymap): the caller names the actions of each border.
+// the keys it shows are those the caller handles. A frame gives the box a
+// content gets in the room there is (Layout, Fit) and draws it (Render).
+// Draw the result over the screen with the overlay package. A Box is a frame
+// whose keys come from a keymap (internal/keymap): the caller names the
+// actions of each border.
 package popup
 
 import (
-	"errors"
 	"slices"
 	"strings"
 
@@ -29,12 +30,12 @@ import (
 )
 
 const (
-	// FrameW is the width the frame adds to its content: the border and a
+	// frameW is the width the frame adds to its content: the border and a
 	// space on either side.
-	FrameW = 4
-	// FrameH is the height it adds: the top and bottom border; BlankTop and
-	// BlankBottom add more (InnerSize, OuterSize).
-	FrameH = 2
+	frameW = 4
+	// frameH is the height it adds: the top and bottom border; BlankTop and
+	// BlankBottom add more (Layout).
+	frameH = 2
 	// hintSep stands between two keys of a border.
 	hintSep = " · "
 	// minDash is the least border line beside a border text.
@@ -45,12 +46,14 @@ const (
 // its content is painted in (geom.Size).
 type Size = geom.Size
 
-// ErrTooNarrow and ErrTooLow say which side of the content does not fit in
-// the box RequestInnerSize gives.
-var (
-	ErrTooNarrow = errors.New("popup: the content is too wide for the box")
-	ErrTooLow    = errors.New("popup: the content is too high for the box")
-)
+// Layout is the box a body gets in a room (Frame.Layout, Frame.Fit): Inner is
+// the area its content is painted in, Outer the box, borders included. CutW
+// and CutH say that the content is wider or higher than the room allows: its
+// lines are cut, or it scrolls.
+type Layout struct {
+	Inner, Outer Size
+	CutW, CutH   bool
+}
 
 // Styles colour the frame; the content keeps its own colours.
 type Styles struct {
@@ -73,16 +76,16 @@ func DefaultStyles() Styles {
 
 // Frame is a popup's frame. Top and Bottom are the keys shown at the right
 // of the top border, the title at its left, and at the right of the bottom
-// border; disabled
-// bindings and those without help are left out. Msg, when set, shows in
-// place of the bottom keys (a conflict, "saving…"); it is drawn as
-// given, so the caller makes it printable. BlankTop and BlankBottom are
+// border; disabled bindings and those without help are left out. Note is
+// shown before the top keys, for what is no key (a position, 3/10). Msg, when
+// set, shows in place of the bottom keys (a conflict, "saving…"); it is drawn
+// as given, so the caller makes it printable. BlankTop and BlankBottom are
 // empty rows inside the border, above and below the content. BottomMsgRoom
 // is the width the bottom border keeps for a message while none shows, so
-// that a box sized without one (OuterSize, RequestInnerSize) neither widens
-// nor cuts a message up to that width when it comes.
+// that a box sized without one (Layout) neither widens nor cuts a message up
+// to that width when it comes.
 type Frame struct {
-	Title                 string
+	Title, Note           string
 	Top                   []key.Binding
 	Bottom                []key.Binding
 	Msg                   string
@@ -91,28 +94,13 @@ type Frame struct {
 	BottomMsgRoom         int
 }
 
-// frameH is the height the frame adds to its content: the borders and the
+// fullFrameH is the height the frame adds to its content: the borders and the
 // blank rows.
-func (f Frame) frameH() int { return FrameH + max(f.BlankTop, 0) + max(f.BlankBottom, 0) }
-
-// InnerSize returns the area a box of size box leaves its content, the area
-// it is painted in, the room the content has (it may take less): InnerWidth
-// × InnerHeight.
-func (f Frame) InnerSize(box Size) Size { return Size{f.InnerWidth(box.W), f.InnerHeight(box.H)} }
+func (f Frame) fullFrameH() int { return frameH + max(f.BlankTop, 0) + max(f.BlankBottom, 0) }
 
 // InnerWidth returns the columns a box width wide leaves its content: less
 // the borders and the space beside each; at least 0.
-func (f Frame) InnerWidth(width int) int { return max(width-FrameW, 0) }
-
-// InnerHeight returns the rows a box height high leaves its content: less
-// the borders and the blank rows; at least 0. A box too low for the blank
-// rows and a row of content keeps the row: the blank rows give way, all of
-// them at once.
-func (f Frame) InnerHeight(height int) int {
-	avail := max(height-FrameH, 0)
-	top, bottom := f.blankRows(avail, min(avail, 1))
-	return avail - top - bottom
-}
+func (f Frame) InnerWidth(width int) int { return max(width-frameW, 0) }
 
 // blankRows returns the blank rows kept above and below rows of content when
 // the borders leave avail rows: all of them when the content leaves room for
@@ -125,57 +113,49 @@ func (f Frame) blankRows(avail, rows int) (top, bottom int) {
 	return top, bottom
 }
 
-// OuterSize returns the size of the box around content of size content:
+// outerSize returns the size of the box around content of size content:
 // plus the borders, the space beside each and the blank rows, at least as
 // wide as the border texts need (the title, the keys, the message).
-func (f Frame) OuterSize(content Size) Size {
-	return Size{max(max(content.W, 0)+FrameW, f.textsWidth()), max(content.H, 0) + f.frameH()}
+func (f Frame) outerSize(content Size) Size {
+	return Size{max(max(content.W, 0)+frameW, f.textsWidth()), max(content.H, 0) + f.fullFrameH()}
 }
 
-// RequestInnerSize returns the box for content of size want, at most limit,
-// a side of limit 0 or less meaning no limit on that side: inner is the area
-// the content gets, outer the box, borders included. When it is too low, the
-// blank rows give way first, all of them at once. When the content still
-// does not fit, outer is the most possible, limit's width or height on the
-// side that does not fit, inner what is left of it, and the error says which
-// side: ErrTooNarrow, ErrTooLow, or both (errors.Join). Border texts wider
-// than the limit are cut, as Render cuts them, and are no error.
-func (f Frame) RequestInnerSize(want, limit Size) (inner, outer Size, err error) {
-	outer = f.OuterSize(want)
-	if limit.W > 0 {
-		outer.W = max(min(outer.W, limit.W), FrameW)
+// Layout returns the box for content of size want, at most room, a side of
+// room 0 or less meaning no limit on that side: Inner is the area the content
+// gets (wider than asked when the border texts need more), Outer the box. When
+// it is too low, the blank rows give way first, all of them at once. When the
+// content still does not fit, Outer is the most possible, room's width or
+// height on the side that does not fit, Inner what is left of it, and CutW or
+// CutH say which side. Border texts wider than room are cut, as Render cuts
+// them, and are no cut of the content.
+func (f Frame) Layout(want, room Size) Layout {
+	outer := f.outerSize(want)
+	if room.W > 0 {
+		outer.W = max(min(outer.W, room.W), frameW)
 	}
-	if limit.H > 0 {
-		outer.H = max(min(outer.H, limit.H), FrameH)
+	if room.H > 0 {
+		outer.H = max(min(outer.H, room.H), frameH)
 	}
-	avail := outer.H - FrameH // the rows inside the borders, for content and blank rows
-	var errs []error
-	if limit.W > 0 && max(want.W, 0)+FrameW > limit.W {
-		errs = append(errs, ErrTooNarrow)
+	avail := outer.H - frameH // the rows inside the borders, for content and blank rows
+	return Layout{
+		Inner: Size{f.InnerWidth(outer.W), min(max(want.H, 0), avail)},
+		Outer: outer,
+		CutW:  room.W > 0 && max(want.W, 0)+frameW > room.W,
+		CutH:  max(want.H, 0) > avail,
 	}
-	if max(want.H, 0) > avail {
-		errs = append(errs, ErrTooLow)
-	}
-	inner = Size{f.InnerSize(outer).W, min(max(want.H, 0), avail)}
-	return inner, outer, errors.Join(errs...)
 }
 
-// Fit returns the box for body, as RequestInnerSize: its content as wide as
-// the widest line of body and as high as its lines, at least least (a side
-// 0: as the body), at most limit (a side 0: no limit).
-func (f Frame) Fit(body string, least, limit Size) (inner, outer Size, err error) {
-	want := Size{max(lipgloss.Width(body), least.W), max(strings.Count(body, "\n")+1, least.H)}
-	return f.RequestInnerSize(want, limit)
+// Fit returns the box for body, as Layout: its content as wide as the widest
+// line of body and as high as its lines.
+func (f Frame) Fit(body string, room Size) Layout {
+	return f.Layout(Size{lipgloss.Width(body), strings.Count(body, "\n") + 1}, room)
 }
 
-// BorderRoom returns the room the borders of a box width wide leave their
+// borderRoom returns the room the borders of a box width wide leave their
 // texts: the top border's title and keys, the bottom border's keys or
 // message, each with a space on either side; the box less its corners and
 // the least border line beside each. A text wider than that is cut with ….
-//
-// Note: meant for this package's own use (render, OuterSize); exported for
-// now to see how callers would use it, and to become internal again.
-func (f Frame) BorderRoom(width int) int { return max(width-2-2*minDash, 0) }
+func (f Frame) borderRoom(width int) int { return max(width-2-2*minDash, 0) }
 
 // textsWidth is the width the border texts need: the title and the top
 // keys, or the bottom keys or message, at least BottomMsgRoom, each with the
@@ -186,7 +166,19 @@ func (f Frame) textsWidth() int {
 	if f.BottomMsgRoom > 0 {
 		bottomW = max(bottomW, f.BottomMsgRoom+2) // the message with a space on either side
 	}
-	return max(topWidth(f.Title, Hints(f.Top)), bottomW) + 2*minDash + 2
+	return max(topWidth(f.Title, f.topHints()), bottomW) + 2*minDash + 2
+}
+
+// topHints returns the top border's keys: the note, then the keys of Top.
+func (f Frame) topHints() string {
+	hints := Hints(f.Top)
+	switch {
+	case f.Note == "":
+		return hints
+	case hints == "":
+		return f.Note
+	}
+	return f.Note + hintSep + hints
 }
 
 // bottom returns the bottom border's text and its style: Msg, or without
@@ -258,38 +250,34 @@ func fitTop(title, hints string, room int) (string, string) {
 	return ansi.Truncate(title, max(room-2, 0), "…"), ""
 }
 
-// RenderSize draws body in the frame, exactly box.W columns wide, the
-// borders included: lines cut with "…" or padded with spaces. With box.H > 0
-// it is exactly box.H rows high: the blank rows stay when the lines of body
-// leave room for all of them, else all give way; the content's rows are cut
-// or padded with empty ones. With box.H <= 0 it is as high as body and the
-// blank rows. A width too small for the border texts cuts them as Render
-// does; the frame is at least FrameW wide and as high as its borders.
-func (f Frame) RenderSize(body string, box Size) string {
+// Render draws body in the frame, exactly box.W columns and box.H rows, the
+// borders included: lines cut with "…" or padded with spaces, the content's
+// rows cut or padded with empty ones. The blank rows stay when the lines of
+// body leave room for all of them, else all give way. A width too small for
+// the border texts cuts them; the frame is at least frameW wide and as high
+// as its borders. box is what Layout, Fit or the caller's own sums give.
+func (f Frame) Render(body string, box Size) string {
 	lines := strings.Split(body, "\n")
-	top, bottom := max(f.BlankTop, 0), max(f.BlankBottom, 0)
-	if box.H > 0 {
-		avail := max(box.H-FrameH, 0)
-		top, bottom = f.blankRows(avail, min(len(lines), avail))
-		rows := avail - top - bottom
-		lines = lines[:min(len(lines), rows)]
-		lines = append(lines, make([]string, rows-len(lines))...)
-	}
-	return f.render(lines, max(box.W, FrameW), top, bottom)
+	avail := max(box.H-frameH, 0)
+	top, bottom := f.blankRows(avail, min(len(lines), avail))
+	rows := avail - top - bottom
+	lines = lines[:min(len(lines), rows)]
+	lines = append(lines, make([]string, rows-len(lines))...)
+	return f.render(lines, max(box.W, frameW), top, bottom)
 }
 
 // render draws lines in the frame, width wide, between blankTop and
 // blankBottom empty rows.
 func (f Frame) render(lines []string, width, blankTop, blankBottom int) string {
 	lines = append(append(make([]string, blankTop), lines...), make([]string, blankBottom)...)
-	inner := width - FrameW
+	inner := width - frameW
 	line := width - 2 // the border line between the corners
-	room := f.BorderRoom(width)
+	room := f.borderRoom(width)
 	b := f.Styles.Border
 	var out strings.Builder
 
 	// Top: ╭─ title ─── keys ─╮, the free line between them.
-	title, hints := fitTop(f.Title, Hints(f.Top), room)
+	title, hints := fitTop(f.Title, f.topHints(), room)
 	rest := max(room-topWidth(title, hints), 0)
 	out.WriteString(b.Render("╭" + strings.Repeat("─", minDash)))
 	if title != "" {
@@ -331,8 +319,9 @@ func (f Frame) render(lines []string, width, blankTop, blankBottom int) string {
 // TopActions at the right of the top border, those of BottomActions at the
 // right of the bottom one, looked up on Page as keymap.Key looks keys up
 // (keymap.RowsOn), as they are in the keymap it has now. The frame's Top and
-// Bottom are shown before them, for what is no key (a position, 3/10); its
-// Msg, set by SetMsg, in place of the bottom keys.
+// Bottom are shown before them, its Note first, for what is no key (a
+// position, 3/10); its Msg, set by SetMsg, in place of the bottom keys.
+// NewBox and the Set methods make a box; each returns an updated copy.
 type Box struct {
 	Frame
 	Page                      string
@@ -350,10 +339,24 @@ type Box struct {
 	keys     *keymap.Keymap
 }
 
-// NewBox returns the box titled title with the actions top and bottom of
-// page in km, in DefaultStyles.
-func NewBox(title string, km *keymap.Keymap, page string, top, bottom []string) Box {
-	return Box{Frame: Frame{Title: title, Styles: DefaultStyles()}, Page: page, TopActions: top, BottomActions: bottom, keys: km}
+// NewBox returns the box titled title, in DefaultStyles, whose actions are
+// looked up on page in km; SetTop names them. A box without keys
+// has no keymap and no page: NewBox(title, nil, "").
+func NewBox(title string, km *keymap.Keymap, page string) Box {
+	return Box{Frame: Frame{Title: title, Styles: DefaultStyles()}, Page: page, keys: km}
+}
+
+// SetTop returns b with the keys of actions at the right of the top border.
+func (b Box) SetTop(actions ...string) Box {
+	b.TopActions = slices.Clone(actions)
+	return b
+}
+
+// SetNote returns b with note before its top keys, for what is no key (a
+// position, 3/10); "" shows none.
+func (b Box) SetNote(note string) Box {
+	b.Note = note
+	return b
 }
 
 // SetMsg returns b with msg in place of the bottom keys, until SetMsg("");
@@ -363,17 +366,17 @@ func (b Box) SetMsg(msg string) Box {
 	return b
 }
 
-// Fit returns the box for body, at least least, at most limit, and the area
-// the content gets in it, as Frame.Fit with the keys of its actions.
-func (b Box) Fit(body string, least, limit Size) (inner, outer Size, err error) {
-	return b.frame().Fit(body, least, limit)
-}
+// Layout returns the box for content of size want, at most room, as
+// Frame.Layout with the keys of its actions.
+func (b Box) Layout(want, room Size) Layout { return b.frame().Layout(want, room) }
 
-// Render draws body in the box, exactly box.W wide and, with box.H > 0,
-// box.H high, as Frame.RenderSize.
-func (b Box) Render(body string, box Size) string {
-	return b.frame().RenderSize(body, box)
-}
+// Fit returns the box for body, at most room, as Frame.Fit with the keys of
+// its actions.
+func (b Box) Fit(body string, room Size) Layout { return b.frame().Fit(body, room) }
+
+// Render draws body in the box, exactly box wide and high, as Frame.Render
+// with the keys of its actions.
+func (b Box) Render(body string, box Size) string { return b.frame().Render(body, box) }
 
 // frame returns b's frame with the keys of its actions after its own.
 func (b Box) frame() Frame {

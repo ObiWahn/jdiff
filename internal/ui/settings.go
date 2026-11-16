@@ -661,8 +661,7 @@ func (p *SettingsPopup) keymapFrame(view string) string {
 	if c.want > 1 {
 		ask = fmt.Sprintf("press key %d of %d, in the order of the help", len(c.pressed)+1, c.want)
 	}
-	capture := keyBox(km, keys.KeyCapture, c.line.row.Action+" in "+c.line.page, "cancel")
-	capture.Top = []key.Binding{note(ask)}
+	capture := keyBox(km, keys.KeyCapture, c.line.row.Action+" in "+c.line.page, "cancel").SetNote(ask)
 	return inputPopup(t, p.width, capture, strings.Join(keys.Shown(c.pressed), " "), "", true).over(t, view, p.width)
 }
 
