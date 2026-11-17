@@ -12,6 +12,7 @@ import (
 	"jdiff/internal/gitsrc"
 	"jdiff/internal/keys"
 	"jdiff/internal/source"
+	"jdiff/internal/termsafe"
 	"jdiff/watch"
 )
 
@@ -364,5 +365,5 @@ func (s *App) frame() string {
 	if s.popup.running {
 		b = b.SetMsg("running git diff…")
 	}
-	return inputPopup(s.width, b, printable(s.popup.input.text), s.popup.err, true).over(t, base, s.width)
+	return inputPopup(s.width, b, termsafe.Text(s.popup.input.text), s.popup.err, true).over(t, base, s.width)
 }

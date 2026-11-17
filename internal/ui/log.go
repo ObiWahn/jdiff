@@ -14,6 +14,7 @@ import (
 	"jdiff/internal/gitsrc"
 	"jdiff/internal/keys"
 	"jdiff/internal/source"
+	"jdiff/internal/termsafe"
 )
 
 // LoadFunc returns the files a commit changed. It runs in the background,
@@ -115,10 +116,10 @@ func NewLog(cfg *config.Config, branch string, commits []gitsrc.Commit, oldestFi
 // known.
 func newCommitEntry(c gitsrc.Commit, counted bool) *commitEntry {
 	// Commits are only shown: their text is made printable once.
-	c.Author, c.Subject = printable(c.Author), printable(c.Subject)
+	c.Author, c.Subject = termsafe.Text(c.Author), termsafe.Text(c.Subject)
 	body := strings.Split(c.Body, "\n")
 	for i, line := range body {
-		body[i] = printable(line)
+		body[i] = termsafe.Text(line)
 	}
 	c.Body = strings.Join(body, "\n")
 	return &commitEntry{Commit: c, counted: counted}

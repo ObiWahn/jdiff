@@ -15,6 +15,7 @@ import (
 	"jdiff/internal/config"
 	"jdiff/internal/diff"
 	"jdiff/internal/source"
+	"jdiff/internal/termsafe"
 )
 
 func newTestFileDiff(a, b []string) *FileDiff {
@@ -557,7 +558,7 @@ func TestHighlightHiddenChars(t *testing.T) {
 			t.Errorf("highlight(%q) = %q, want a☠b with ☠ in the hidden style", text, got)
 		}
 	}
-	if got := printable("x\u202ey"); got != "x☠y" {
+	if got := termsafe.Text("x\u202ey"); got != "x☠y" {
 		t.Errorf("printable: %q, want x☠y", got)
 	}
 }
@@ -582,8 +583,8 @@ func TestHighlightVisibleSpacesAndEmoji(t *testing.T) {
 		{"\U0001F3F3\ufe0f\u200d\U0001F308", "\U0001F3F3\ufe0f\U0001F308"},         // rainbow flag
 		{"\U0001F469\U0001F3FD\u200d\U0001F4BB", "\U0001F469\U0001F3FD\U0001F4BB"}, // with a skin tone
 	} {
-		if got := printable(c.text); got != c.want {
-			t.Errorf("printable(%q) = %q, want %q", c.text, got, c.want)
+		if got := termsafe.Text(c.text); got != c.want {
+			t.Errorf("termsafe.Text(%q) = %q, want %q", c.text, got, c.want)
 		}
 	}
 	emph := lipgloss.NewStyle().Bold(true)
@@ -594,7 +595,7 @@ func TestHighlightVisibleSpacesAndEmoji(t *testing.T) {
 	if ansi.Strip(got) != "x "+parts+" y" || !strings.Contains(got, emph.Render(parts)) || !strings.Contains(got, match.Render("y")) {
 		t.Errorf("emphasized family, y found: %q", got)
 	}
-	if w := ansi.StringWidth(printable(text)); w != 10 {
+	if w := ansi.StringWidth(termsafe.Text(text)); w != 10 {
 		t.Errorf("width %d, want 10: three emoji of two columns", w)
 	}
 }

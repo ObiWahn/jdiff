@@ -18,6 +18,7 @@ import (
 	"jdiff/internal/gitsrc"
 	"jdiff/internal/keys"
 	"jdiff/internal/source"
+	"jdiff/internal/termsafe"
 )
 
 func modified(path string, old, new []string) source.File {
@@ -1096,10 +1097,10 @@ func TestPopupFrame(t *testing.T) {
 	b = b.SetMsg("x0 is set, x1\tnot")
 	p = popupBox{b, lines, size, geom.Size{W: 80}}
 	got := p.drawn(th)
-	if rows := strings.Split(ansi.Strip(got), "\n"); !strings.HasSuffix(rows[0], " ↵ jump · esc/q close ─╮") || !strings.HasSuffix(rows[3], " "+printable(b.Msg)+" ─╯") {
+	if rows := strings.Split(ansi.Strip(got), "\n"); !strings.HasSuffix(rows[0], " ↵ jump · esc/q close ─╮") || !strings.HasSuffix(rows[3], " "+termsafe.Text(b.Msg)+" ─╯") {
 		t.Errorf("with a message:\n%s", ansi.Strip(got))
 	}
-	if !strings.Contains(got, th.PopupMessage.Render(printable(b.Msg))) {
+	if !strings.Contains(got, th.PopupMessage.Render(termsafe.Text(b.Msg))) {
 		t.Errorf("the message is not in popup-message-style:\n%q", got)
 	}
 	b = b.SetMsg(strings.Repeat("m", 50))

@@ -5,7 +5,7 @@
 - Look for related helpers and code first, and use or extend them instead of writing the same
   thing again: e.g. `lineInput` (with `cancels`), `inputBox`, `box`, `popupFrame`,
   `overlay`/`overlayAt`, `windowAt`/`windowAround`, `statusText`/`statusLine`,
-  `toggle`/`saveState`, `printable`, `cutLeft`.
+  `toggle`/`saveState`, `termsafe.Text`, `cutLeft`.
 - Share code where a substantial amount of it is the same, or where the copies must behave the
   same and should not drift apart: a fix in one would be needed in the other. A few lines equal
   by coincidence stay separate, even if identical today.

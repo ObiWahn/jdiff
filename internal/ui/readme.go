@@ -17,6 +17,7 @@ import (
 	"jdiff/internal/keys"
 	"jdiff/internal/overlay"
 	"jdiff/internal/popup"
+	"jdiff/internal/termsafe"
 )
 
 // Readme shows the pages of jdiff's documentation, markdown rendered for the
@@ -331,7 +332,7 @@ func (r *Readme) frame() string {
 	if n := len(lines); n > r.bodyHeight() {
 		where = append(where, fmt.Sprintf("%d%%", 100*min(r.top+r.bodyHeight(), n)/n))
 	}
-	b.WriteString(statusLine(t, r.width, t.Title.Render(" "+printable(r.page)), strings.Join(where, " · ")+" ") + "\n")
+	b.WriteString(statusLine(t, r.width, t.Title.Render(" "+termsafe.Text(r.page)), strings.Join(where, " · ")+" ") + "\n")
 	m := matcherOf(r.cfg.Search.Query)
 	for i := r.top; i < r.top+r.bodyHeight(); i++ {
 		if i < len(lines) {
@@ -374,7 +375,7 @@ func (r *Readme) withWebAddress(frame string) string {
 		}
 		x += ansi.StringWidth(s.text)
 	}
-	text := printable(target)
+	text := termsafe.Text(target)
 	f := popup.Frame{Styles: popupStyles(r.cfg.Theme)} // no keys: it closes when the cursor leaves the link
 	l := f.Layout(geom.Size{W: lipgloss.Width(text), H: 1}, geom.Size{W: r.width})
 	x = max(min(x, r.width-l.Outer.W), 0)

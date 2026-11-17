@@ -16,6 +16,7 @@ import (
 	"jdiff/internal/gitsrc"
 	"jdiff/internal/keys"
 	"jdiff/internal/source"
+	"jdiff/internal/termsafe"
 	"jdiff/internal/theme"
 	"jdiff/watch"
 )
@@ -62,9 +63,9 @@ func addedTag(a source.Added) string {
 // printable: paths may hold control characters.
 func (e *fileEntry) name() string {
 	if e.OldPath != "" {
-		return printable(e.OldPath) + " → " + printable(e.Path)
+		return termsafe.Text(e.OldPath) + " → " + termsafe.Text(e.Path)
 	}
-	return printable(e.Path)
+	return termsafe.Text(e.Path)
 }
 
 // paneNames returns the names shown above the panes of the file's diff.
@@ -1030,7 +1031,7 @@ func (d *Diff) headLine() string {
 		}
 		right += " (" + strings.Join(tags, "/") + ")"
 	}
-	paths := t.Decoration.Render(printable(strings.Join(d.sides.Paths, " ")))
+	paths := t.Decoration.Render(termsafe.Text(strings.Join(d.sides.Paths, " ")))
 	return sideCells(t, [2]string{d.sides.Left, right}, [2]string{t.Heading.Render(changed) + "  " + totals(t, added, removed), paths}, d.width)
 }
 

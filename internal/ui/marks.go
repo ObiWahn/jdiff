@@ -10,6 +10,7 @@ import (
 
 	"jdiff/internal/config"
 	"jdiff/internal/keys"
+	"jdiff/internal/termsafe"
 )
 
 // markJumpMsg asks the file list to show mark letter in another file of
@@ -180,7 +181,7 @@ func (p *MarksPopup) frame() string {
 	marks := p.cfg.Marks()
 	all := make([]string, len(marks))
 	for i, mk := range marks {
-		all[i] = fmt.Sprintf(" %s  %s:%d  %s ", mk.Letter, printable(mk.Path), mk.Line, printable(strings.TrimSpace(mk.Text)))
+		all[i] = fmt.Sprintf(" %s  %s:%d  %s ", mk.Letter, termsafe.Text(mk.Path), mk.Line, termsafe.Text(strings.TrimSpace(mk.Text)))
 	}
 	b := keyBox(p.cfg.Keys, keys.MarksPopup, "marks", "jump", "delete", "close").SetMsg(p.msg)
 	return p.draw(t, base, b, all, "no marks: m and a letter sets one")

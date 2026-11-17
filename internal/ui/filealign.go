@@ -10,6 +10,7 @@ import (
 	"jdiff/internal/config"
 	"jdiff/internal/diff"
 	"jdiff/internal/settings"
+	"jdiff/internal/termsafe"
 	"jdiff/internal/theme"
 )
 
@@ -186,7 +187,7 @@ func (a *fileAlign) width(s side, line int) int {
 	if w := a.widths[s][line]; w >= 0 {
 		return w
 	}
-	w := ansi.StringWidth(printable(strings.TrimSuffix(a.lines[s][line], "\r")))
+	w := ansi.StringWidth(termsafe.Text(strings.TrimSuffix(a.lines[s][line], "\r")))
 	a.widths[s][line] = w
 	return w
 }

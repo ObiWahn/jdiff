@@ -15,6 +15,7 @@ import (
 	"jdiff/internal/keys"
 	"jdiff/internal/overlay"
 	"jdiff/internal/popup"
+	"jdiff/internal/termsafe"
 	"jdiff/internal/theme"
 )
 
@@ -41,10 +42,10 @@ func paneTitles(t *theme.Theme, names [2]string, removed, added int, active side
 		// The count takes a space before and after it, and leaves the name
 		// two columns.
 		if tail == "" || len(tail)+4 > w {
-			return pad(style.Render(ansi.Truncate(" "+printable(names[s]), w, "…")), w, lipgloss.NewStyle())
+			return pad(style.Render(ansi.Truncate(" "+termsafe.Text(names[s]), w, "…")), w, lipgloss.NewStyle())
 		}
 		nameW := w - len(tail) - 2
-		name := pad(style.Render(ansi.Truncate(" "+printable(names[s]), nameW, "…")), nameW, lipgloss.NewStyle())
+		name := pad(style.Render(ansi.Truncate(" "+termsafe.Text(names[s]), nameW, "…")), nameW, lipgloss.NewStyle())
 		return name + " " + st.Render(tail) + " "
 	}
 	return title(left) + t.Decoration.Render("│") + title(right)
@@ -58,7 +59,7 @@ func paneTitles(t *theme.Theme, names [2]string, removed, added int, active side
 func sideCells(t *theme.Theme, labels, tails [2]string, width int) string {
 	w := (width - 1) / 2
 	cell := func(s side) string {
-		label := t.CommitHash.Render(printable(labels[s]))
+		label := t.CommitHash.Render(termsafe.Text(labels[s]))
 		gap := max(w-2-ansi.StringWidth(label)-ansi.StringWidth(tails[s]), 2)
 		c := " " + label + strings.Repeat(" ", gap) + tails[s] + " "
 		return pad(ansi.Truncate(c, w, "…"), w, lipgloss.NewStyle())
@@ -80,7 +81,7 @@ func statusLine(t *theme.Theme, width int, left, right string) string {
 // style. msg may name files or quote git, so it is drawn printable.
 func statusText(t *theme.Theme, msg, hints string) string {
 	if msg != "" {
-		return t.Hint.Render(printable(msg))
+		return t.Hint.Render(termsafe.Text(msg))
 	}
 	return t.Hint.Render(hints)
 }
@@ -545,7 +546,7 @@ func (in *lineInput) paste(text string) {
 		switch {
 		case r == '\n' || r == '\r' || r == '\t':
 			return ' '
-		case hiddenChar(r):
+		case termsafe.Hidden(r):
 			return -1
 		}
 		return r

@@ -51,7 +51,7 @@ type Help struct {
 	cfg           *config.Config
 	lines         []binding // of cfg.Keys, again on each opening: the settings change them
 	rows          []string  // the lines drawn, wrapped to the width while open
-	wide          int // the width of the widest row: what the popup asks for
+	wide          int       // the width of the widest row: what the popup asks for
 	open          bool
 	top           int // first shown row of the popup
 	width, height int

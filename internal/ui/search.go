@@ -17,6 +17,7 @@ import (
 	"jdiff/internal/diff"
 	"jdiff/internal/keys"
 	"jdiff/internal/settings"
+	"jdiff/internal/termsafe"
 )
 
 // askSearchMsg asks SearchBar for the query to search for.
@@ -223,8 +224,8 @@ func (a *fileAlign) showMatch(m *matcher, s side, line, xoff, viewWidth int) int
 	}
 	width := a.contentWidth(viewWidth, !a.cfg.Settings.SideBySide)
 	text := a.lines[s][line]
-	from := ansi.StringWidth(printable(text[:spans[0].Start]))
-	to := from + ansi.StringWidth(printable(text[spans[0].Start:spans[0].End]))
+	from := ansi.StringWidth(termsafe.Text(text[:spans[0].Start]))
+	to := from + ansi.StringWidth(termsafe.Text(text[spans[0].Start:spans[0].End]))
 	if from >= xoff && to <= xoff+width-1 { // the last column may hold »
 		return xoff
 	}
@@ -518,7 +519,7 @@ func (s *SearchBar) frame() string {
 		}
 		return 0
 	}
-	bar := inputPopup(s.width, b, "/"+printable(s.input.text), s.err, false)
+	bar := inputPopup(s.width, b, "/"+termsafe.Text(s.input.text), s.err, false)
 	size := bar.layout().Outer
 	// Above the status line, the last row.
 	y := max(strings.Count(base, "\n")-size.H, 0)

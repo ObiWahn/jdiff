@@ -13,6 +13,7 @@ import (
 	"jdiff/internal/diff"
 	"jdiff/internal/gitsrc"
 	"jdiff/internal/keys"
+	"jdiff/internal/termsafe"
 )
 
 // flowKind is the kind of a row of the flow view.
@@ -962,7 +963,7 @@ func (f *Flow) row(i int) string {
 		case r.file >= 0:
 			note = "binary file"
 		case part.err != "":
-			note = printable(part.err)
+			note = termsafe.Text(part.err)
 		case part.diff == nil:
 			note = "loading…"
 		}

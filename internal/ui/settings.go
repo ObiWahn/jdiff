@@ -16,6 +16,7 @@ import (
 	"jdiff/internal/keymap"
 	"jdiff/internal/keys"
 	"jdiff/internal/popup"
+	"jdiff/internal/termsafe"
 )
 
 // settingOption is a line of the settings popup: the key that toggles it
@@ -623,7 +624,7 @@ func (p *SettingsPopup) frame() string {
 	if p.hide.open {
 		items := make([]string, len(p.cfg.IgnoredHide))
 		for i, expr := range p.cfg.IgnoredHide {
-			items[i] = " " + printable(expr) + " "
+			items[i] = " " + termsafe.Text(expr) + " "
 		}
 		b := keyBox(km, keys.IgnoredHide, "ignored_hide", "add", "edit", "delete", "close").SetMsg(p.hide.msg)
 		view, name = p.hide.draw(t, view, b, items, "none: ignored files all show; a adds a pattern"), "ignored_hide pattern"
@@ -635,7 +636,7 @@ func (p *SettingsPopup) frame() string {
 		return view
 	}
 	b := keyBox(km, keys.InputLine, name, "done", "cancel")
-	return inputPopup(p.width, b, printable(p.input.text), p.inputErr, true).over(t, view, p.width)
+	return inputPopup(p.width, b, termsafe.Text(p.input.text), p.inputErr, true).over(t, view, p.width)
 }
 
 // changedMark explains the * of the rows a user's file changes, in the

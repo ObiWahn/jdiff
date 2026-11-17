@@ -11,6 +11,8 @@ import (
 	"github.com/yuin/goldmark/extension"
 	east "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/text"
+
+	"jdiff/internal/termsafe"
 )
 
 // docStyle is what a piece of a page is, which decides its style in the
@@ -106,7 +108,7 @@ func renderText(src []byte, width int) docPage {
 	page := docPage{anchors: map[string]int{}}
 	text := strings.TrimSuffix(strings.ReplaceAll(string(src), "\r\n", "\n"), "\n")
 	for _, line := range strings.Split(text, "\n") {
-		rest, lead, w := printable(line), "", width
+		rest, lead, w := termsafe.Text(line), "", width
 		add := func(s string) {
 			page.lines = append(page.lines, docLine{segs: trimSegs([]docSeg{{lead, docPlain, -1}, {s, docCode, -1}})})
 		}
@@ -181,7 +183,7 @@ func (r *mdRenderer) block(n ast.Node, width int) []docLine {
 		lines := n.Lines()
 		for i := range lines.Len() {
 			seg := lines.At(i)
-			line := printable(strings.TrimRight(string(seg.Value(r.src)), "\r\n"))
+			line := termsafe.Text(strings.TrimRight(string(seg.Value(r.src)), "\r\n"))
 			out = append(out, docLine{segs: trimSegs([]docSeg{{"  ", docPlain, -1}, {line, docCode, -1}})})
 		}
 		return out
@@ -415,7 +417,7 @@ func (r *mdRenderer) inlineInto(n ast.Node, style docStyle, link int, out *[]doc
 	for c := n.FirstChild(); c != nil; c = c.NextSibling() {
 		switch c := c.(type) {
 		case *ast.Text:
-			*out = append(*out, docSeg{printable(string(c.Segment.Value(r.src))), style, link})
+			*out = append(*out, docSeg{termsafe.Text(string(c.Segment.Value(r.src))), style, link})
 			switch {
 			case c.HardLineBreak():
 				*out = append(*out, docSeg{"\n", style, link})
@@ -423,7 +425,7 @@ func (r *mdRenderer) inlineInto(n ast.Node, style docStyle, link int, out *[]doc
 				*out = append(*out, docSeg{" ", style, link})
 			}
 		case *ast.String:
-			*out = append(*out, docSeg{printable(string(c.Value)), style, link})
+			*out = append(*out, docSeg{termsafe.Text(string(c.Value)), style, link})
 		case *ast.CodeSpan:
 			var b strings.Builder
 			for t := c.FirstChild(); t != nil; t = t.NextSibling() {
@@ -431,7 +433,7 @@ func (r *mdRenderer) inlineInto(n ast.Node, style docStyle, link int, out *[]doc
 					b.Write(t.Segment.Value(r.src))
 				}
 			}
-			*out = append(*out, docSeg{printable(b.String()), inner(docCode), link})
+			*out = append(*out, docSeg{termsafe.Text(b.String()), inner(docCode), link})
 		case *ast.Emphasis:
 			s := docItalic
 			if c.Level >= 2 {
@@ -448,7 +450,7 @@ func (r *mdRenderer) inlineInto(n ast.Node, style docStyle, link int, out *[]doc
 		case *ast.AutoLink:
 			id := len(r.links)
 			r.links = append(r.links, string(c.URL(r.src)))
-			*out = append(*out, docSeg{printable(string(c.Label(r.src))), docLink, id})
+			*out = append(*out, docSeg{termsafe.Text(string(c.Label(r.src))), docLink, id})
 		case *ast.Image, *ast.RawHTML:
 		default:
 			r.inlineInto(c, style, link, out)
