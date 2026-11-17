@@ -52,6 +52,7 @@ type Help struct {
 	lines         []binding // of cfg.Keys, again on each opening: the settings change them
 	rows          []string  // the lines drawn, wrapped to the width while open
 	wide          int       // the width of the widest row: what the popup asks for
+	box           popup.Box // held, given the new keys when they change (keysChangedMsg)
 	open          bool
 	top           int // first shown row of the popup
 	width, height int
@@ -59,11 +60,13 @@ type Help struct {
 
 // WithHelp returns m with the help popup.
 func WithHelp(cfg *config.Config, m tea.Model) *Help {
-	return &Help{Model: m, cfg: cfg, lines: helpLines(cfg.Keys)}
+	return &Help{Model: m, cfg: cfg, lines: helpLines(cfg.Keys), box: keyBox(cfg.Keys, keys.HelpPopup, "keys")}
 }
 
 func (h *Help) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case keysChangedMsg:
+		h.box = h.box.SetKeys(h.cfg.Keys.View(keys.HelpPopup))
 	case tea.WindowSizeMsg:
 		h.width, h.height = msg.Width, msg.Height
 		if h.open { // else wrapped when opened: resizing stays cheap
@@ -124,9 +127,6 @@ func popupNav(km *keys.Map, k, page, opener string, open *bool, move func(delta 
 	return nil, true
 }
 
-// box is the popup's box: its keys are those of the page keys.HelpPopup.
-func (h *Help) box() popup.Box { return keyBox(h.cfg.Keys, keys.HelpPopup, "keys") }
-
 // room is the most the popup may take.
 func (h *Help) room() geom.Size { return popupRoom(h.width, h.height) }
 
@@ -152,7 +152,7 @@ func (h *Help) wrap() {
 	for _, b := range h.lines {
 		keyW = max(keyW, ansi.StringWidth(shownKeys(b.key)))
 	}
-	inner := h.box().InnerWidth(h.width) // the rows wrap inside the frame
+	inner := h.box.InnerWidth(h.width) // the rows wrap inside the frame
 	h.rows = h.rows[:0]
 	for _, b := range h.lines {
 		switch {
@@ -196,7 +196,7 @@ func (h *Help) frame() string {
 	t := h.cfg.Theme
 	rows := h.visible()
 	lines := windowAt(h.top, rows, len(h.rows)).rows(t, len(h.rows), func(i int) string { return h.rows[i] })
-	b := h.box()
+	b := h.box
 	if rows < len(h.rows) {
 		b = b.SetNote(fmt.Sprintf("%d/%d", h.top+1, len(h.rows))) // where it stands
 	}

@@ -22,6 +22,13 @@ type switchFileMsg int
 // in history.
 type switchCommitMsg int
 
+// keysChangedMsg tells every popup that holds a box that the keys changed: it
+// goes down the wrappers like any message, each gives its box the new keys.
+type keysChangedMsg struct{}
+
+// keysChanged is the command that sends keysChangedMsg.
+func keysChanged() tea.Msg { return keysChangedMsg{} }
+
 // backMsg asks the log to return to the commit list, or from its flow view
 // to the file list of the commit; or the file list to its list when it
 // shows the flow view.

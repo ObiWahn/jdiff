@@ -496,7 +496,7 @@ func (p *SettingsPopup) keymapKey(k string) tea.Cmd {
 			p.keymap.msg = l.row.Action + " in " + l.page + " has the built-in keys"
 			return nil
 		}
-		p.setKeys(l.page, l.row.Action, nil)
+		return p.setKeys(l.page, l.row.Action, nil)
 	case "all_builtin":
 		if !p.cfg.HasUserKeys() {
 			p.keymap.msg = "no " + keys.FileName + ": the keys are the built-in ones"
@@ -523,6 +523,7 @@ func (p *SettingsPopup) resetKey(k string) tea.Cmd {
 		}
 		p.keymap.msg, p.options = keys.FileName+" is now "+keys.FileName+".bak: the built-in keys apply", settingOptions(p.cfg.Keys)
 		p.moveKeymap(0)
+		return keysChanged
 	}
 	return nil
 }
@@ -564,19 +565,19 @@ func (p *SettingsPopup) captureKey(k string) tea.Cmd {
 			seen = append(seen, name)
 		}
 	}
-	p.setKeys(c.line.page, c.line.row.Action, rows)
-	return nil
+	return p.setKeys(c.line.page, c.line.row.Action, rows)
 }
 
-// setKeys saves rows as the keys of action on page, which apply at once, or
-// says why not.
-func (p *SettingsPopup) setKeys(page, action string, rows [][]string) {
+// setKeys saves rows as the keys of action on page, which apply at once, and
+// returns the command that tells the popups, or says why not.
+func (p *SettingsPopup) setKeys(page, action string, rows [][]string) tea.Cmd {
 	if err := p.cfg.SetKeys(page, action, rows); err != nil {
 		p.keymap.msg = firstLine(err)
-		return
+		return nil
 	}
 	p.keymap.msg, p.options = "", settingOptions(p.cfg.Keys)
 	p.moveKeymap(0)
+	return keysChanged
 }
 
 func btoi(b bool) int {

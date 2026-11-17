@@ -1206,3 +1206,37 @@ func TestKeybindingsDoc(t *testing.T) {
 		t.Errorf("the doc has keys on %d pages, keybindings.toml %d: %q", len(inDoc), len(pages), slices.Sorted(maps.Keys(inDoc)))
 	}
 }
+
+// A key changed in the settings reaches the help popup, which holds its box:
+// the command that setKeys and the reset return goes down the wrappers as
+// keysChangedMsg, and the border shows the new keys, the built-in ones again
+// after the reset.
+func TestKeysChangedInSettingsReachTheHelp(t *testing.T) {
+	s, _ := openKeymap(t, 120, 40, "")
+	h := WithHelp(s.cfg, s)
+	h.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	border := func() string { // the top border of the help; ? opens and closes it
+		t.Helper()
+		pressRoot(h, "?")
+		defer pressRoot(h, "?")
+		for _, l := range strings.Split(ansi.Strip(h.frame()), "\n") {
+			if strings.Contains(l, "╭─ keys ─") {
+				return l
+			}
+		}
+		t.Fatalf("no help popup:\n%s", ansi.Strip(h.frame()))
+		return ""
+	}
+	if b := border(); !strings.Contains(b, "esc/q/? close") {
+		t.Fatalf("built-in keys: %q", b)
+	}
+	keymapTo(t, s, keys.HelpPopup, "close", "esc")
+	pressRoot(h, "enter", "w")
+	if b := border(); !strings.Contains(b, "w close") || strings.Contains(b, "esc/q") {
+		t.Errorf("after w: %q", b)
+	}
+	pressRoot(h, "D", "y")
+	if b := border(); !strings.Contains(b, "esc/q/? close") {
+		t.Errorf("after the reset: %q", b)
+	}
+}

@@ -242,7 +242,7 @@ func TestHelpArrowsSweep(t *testing.T) {
 // widest row, with border and padding.
 // helpBoxWidth is the width of the popup of h, borders included.
 func helpBoxWidth(h *Help) int {
-	return h.box().Layout(geom.Size{W: h.wide}, h.room()).Outer.W
+	return h.box.Layout(geom.Size{W: h.wide}, h.room()).Outer.W
 }
 
 func TestHelpWrapsSweep(t *testing.T) {
@@ -295,5 +295,26 @@ func TestHelpListsSettings(t *testing.T) {
 		if !slices.ContainsFunc(helpLines(keys.Builtin()), func(b binding) bool { return b.key == o.key }) {
 			t.Errorf("the help has no line for %s: %s", o.key, o.what)
 		}
+	}
+}
+
+// The help popup holds its box: a change of keys reaches its border with
+// keysChangedMsg, not before.
+func TestHelpBoxGetsNewKeys(t *testing.T) {
+	cfg := config.Default()
+	h := WithHelp(cfg, newTestDiff())
+	h.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
+	pressRoot(h, "?")
+	km, problems := keys.Builtin().WithUser("help_popup = [\n    { action = \"close\", keys = [\"x\"] },\n]\n")
+	if len(problems) != 0 {
+		t.Fatal(problems)
+	}
+	cfg.Keys = &keys.Map{Keymap: km}
+	if v := ansi.Strip(h.frame()); !strings.Contains(v, "esc/q/? close") {
+		t.Errorf("before the message the box keeps its keys:\n%s", v)
+	}
+	h.Update(keysChangedMsg{})
+	if v := ansi.Strip(h.frame()); !strings.Contains(v, "x close") || strings.Contains(v, "esc/q/? close") {
+		t.Errorf("after the message the border shows the new keys:\n%s", v)
 	}
 }

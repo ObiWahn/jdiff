@@ -241,7 +241,7 @@ func popupRoom(width, height int) geom.Size {
 // fitRows is how many of n lines a popup shows in room: all when they fit,
 // else what the room leaves inside the borders.
 func fitRows(n int, room geom.Size) int {
-	return (popup.Frame{}).Layout(geom.Size{H: n}, room).Inner.H
+	return min(n, (popup.Frame{}).InnerHeight(room.H))
 }
 
 // wantWidth is the width a popup asks for to show lines: the widest of them,
