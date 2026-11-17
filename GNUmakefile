@@ -22,10 +22,10 @@ build: | $(BUILD_DIR)/
 
 # Sweeps, tests named ...Sweep, draw thousands of frames in one goroutine:
 # the race detector finds nothing there but makes them ten times slower.
-# TestAtSameAsSlow, copied with package overlay, compares At with a slow
-# version over 30000 random views: a sweep, though not named so, which a copy
-# keeps as it is.
-sweeps = Sweep$$|^TestAtSameAsSlow$$
+# Tests of the copied packages that are sweeps, though not named so, which a
+# copy keeps as it is: TestAtSameAsSlow (overlay) compares At with a slow
+# version over 30000 random views, the two of listview try every size.
+sweeps = Sweep$$|^TestAtSameAsSlow$$|^TestNoSingleItemIndicator$$|^TestViewItemsHeightProperty$$
 test: | $(BUILD_DIR)/
 	timeout $(COMPILE_TIMEOUT) go test -race -count=1 -run '^$$' ./... 2>&1 | tee $(BUILD_DIR)/test.log
 	timeout $(COMPILE_TIMEOUT) go test -count=1 -run '^$$' ./... 2>&1 | tee -a $(BUILD_DIR)/test.log

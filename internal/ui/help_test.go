@@ -96,10 +96,10 @@ func TestSizeGuardWhenTooSmall(t *testing.T) {
 	}
 }
 
-// TestNoViewOverflows draws every view in terminals of many sizes, small
+// TestNoViewOverflowsSweep draws every view in terminals of many sizes, small
 // ones included, and checks that no line is wider and no screen taller than
 // the terminal, which would make the terminal wrap or scroll.
-func TestNoViewOverflows(t *testing.T) {
+func TestNoViewOverflowsSweep(t *testing.T) {
 	long := func() tea.Model {
 		a, b := numbered("a fairly long line of code number ", 40), numbered("a fairly long line of code number ", 40)
 		b[4] = "changed and longer than before"

@@ -1,0 +1,77 @@
+# The default keys of the bubbles, as an application's keybindings.toml writes
+# them. It is a template and a fixture, not merged into anything: an
+# application copies the tables of the bubbles it uses into its own file (the
+# names of the tables are its to choose, a bubble takes the actions of the
+# page it is given), and the examples and the tests of this library load this
+# file. A bubble has no keys of its own: a page without an action it needs, or
+# no page, is a mistake of the file (bubble.Need).
+# Two-way actions: the first key goes down or right, the second up or left.
+
+list = [
+    { action = "move", keys = ["down", "up"], label = ["move"], help = "move" },
+    { action = "move", keys = ["ctrl+n", "ctrl+p"], help = "move" },
+    { action = "page", keys = ["pgdown", "pgup"], label = ["page"], help = "page" },
+]
+
+# the selection keys of a MarkerList with SelectionEnabled
+select = [
+    { action = "select", keys = ["space"], display = "space", label = ["select"], help = "select" },
+    { action = "select_extend", keys = ["shift+down", "shift+up"], label = ["extend selection"], help = "select down, up" },
+    { action = "clear_selection", keys = ["esc"], display = "esc", label = ["clear selection"], help = "clear the selection" },
+]
+
+# editlist reads one page, {editlist, list}: its own table first, then list for
+# move and page. enter and esc mean one thing in the list (apply, cancel) and
+# another while the search or input line has the keyboard (search_done,
+# line_cancel); the actions of the two states may share a key (MayShareKey).
+editlist = [
+    { action = "toggle", keys = ["space"], display = "space", label = ["toggle"], help = "toggle" },
+    { action = "move_entry", keys = ["ctrl+down", "ctrl+up"], label = ["move"], help = "move the entry" },
+    { action = "search", keys = ["/"], label = ["search"], help = "search" },
+    { action = "create", keys = ["c"], label = ["new"], help = "new" },
+    { action = "apply", keys = ["enter"], display = "enter", label = ["apply"], help = "apply" },
+    { action = "cancel", keys = ["esc"], display = "esc", label = ["cancel"], help = "cancel" },
+    { action = "search_done", keys = ["enter"], display = "enter", label = ["end search"], help = "end the search" },
+    { action = "line_cancel", keys = ["esc"], display = "esc", label = ["end search"], help = "end the search" },
+]
+
+# keyedit reads one page, {keyedit, list}: esc is close in the list, no at the
+# question and capture_cancel while keys are taken, three states that never act
+# together (MayShareKey).
+keyedit = [
+    { action = "set", keys = ["enter"], display = "enter", label = ["set"], help = "set the row's keys" },
+    { action = "add", keys = ["a"], label = ["add"], help = "add a key to the row" },
+    { action = "builtin", keys = ["d", "delete"], display = "d", label = ["built-in"], help = "the row's built-in keys" },
+    { action = "all_builtin", keys = ["D"], label = ["all built-in"], help = "all built-in keys" },
+    { action = "close", keys = ["esc", "q"], display = "esc", label = ["close"], help = "close the popup" },
+    { action = "yes", keys = ["y"], label = ["yes"], help = "answer the question yes" },
+    { action = "no", keys = ["n", "esc"], display = "n", label = ["no"], help = "answer the question no" },
+    { action = "capture_cancel", keys = ["esc"], display = "esc", label = ["cancel"], help = "stop taking keys" },
+]
+
+# label is the word of a hint, display how it shows the keys instead of their
+# names; a two-way row (leave, cursor, move_entry) has one word for both ways.
+sortbar = [
+    { action = "leave", keys = ["down", "up"], label = ["leave"], help = "leave the bar" },
+    { action = "cursor", keys = ["right", "left"], label = ["cursor"], help = "move the cursor" },
+    { action = "cursor", keys = ["l", "h"], help = "move the cursor" },
+    { action = "flip", keys = ["enter"], display = "enter", label = ["flip ↑↓"], help = "flip ↑↓" },
+    { action = "move_entry", keys = ["ctrl+right", "ctrl+left"], label = ["move entry"], help = "move the entry" },
+]
+
+filterbar = [
+    { action = "leave", keys = ["down", "up"], label = ["leave"], help = "leave the bar" },
+    { action = "cursor", keys = ["right", "left"], label = ["cursor"], help = "move the cursor" },
+    { action = "cursor", keys = ["l", "h"], help = "move the cursor" },
+    { action = "toggle", keys = ["space", "enter"], display = "space", label = ["toggle"], help = "toggle" },
+    { action = "erase", keys = ["backspace"], display = "⌫", label = ["erase digit"], help = "erase a digit" },
+]
+
+tabs = [
+    { action = "tab", keys = ["tab", "shift+tab"], help = "next, previous tab" },
+    { action = "jump_tab", keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9"], help = "tab n" },
+]
+
+focus = [
+    { action = "section", keys = ["tab", "shift+tab"], help = "next, previous section" },
+]

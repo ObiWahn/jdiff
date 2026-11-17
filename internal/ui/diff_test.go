@@ -811,7 +811,7 @@ func TestFileListArrowsSweep(t *testing.T) {
 	}
 }
 
-func TestListArrowsEverywhere(t *testing.T) {
+func TestListArrowsSweep(t *testing.T) {
 	t.Parallel() // a sweep: its own config and views, nothing shared
 	// Up to 20 items in up to 12 rows: for every height there are fewer
 	// items, as many, one and two more, and many more; and 1, 2 and 3 rows.
