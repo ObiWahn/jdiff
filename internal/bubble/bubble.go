@@ -7,14 +7,16 @@
 //	}
 //
 // A bubble has no default keys: it takes them from Keys, and without a page
-// that has the actions it needs it panics when it is made (Need). A bubble changes its keys while it runs with its setters (SetKeys when
-// the user changed a key).
+// that has the actions it needs it panics when it is made (Need). Its default
+// look is that of the zero Theme. A bubble changes them while it runs with its setters (SetKeys when
+// the user changed a key, SetTheme when the user picked another theme).
 package bubble
 
 import (
 	"strings"
 
 	"jdiff/internal/keymap"
+	"jdiff/internal/libtheme"
 )
 
 // Need panics, naming the bubble, when v lacks one of actions: no page at all
@@ -42,4 +44,7 @@ type Common struct {
 	// Keys is the page of the application's keymap the bubble takes its keys
 	// from (km.View(page)); it must have the actions the bubble needs.
 	Keys keymap.KeyMapView
+	// Theme is the look the bubble takes its styles from; the zero Theme: its
+	// default look. No bubble reads it yet.
+	Theme theme.Theme
 }

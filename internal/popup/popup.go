@@ -16,6 +16,7 @@
 package popup
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -24,6 +25,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"jdiff/internal/keymap"
+	"jdiff/internal/libtheme"
 	"jdiff/internal/teakeys"
 	"jdiff/internal/termsafe"
 
@@ -102,6 +104,16 @@ func (f Frame) fullFrameH() int { return frameH + max(f.BlankTop, 0) + max(f.Bla
 // the borders and the space beside each; at least 0.
 func (f Frame) InnerWidth(width int) int { return max(width-frameW, 0) }
 
+// InnerHeight returns the rows a box height high leaves its content: less
+// the borders and the blank rows; at least 0. A box too low for the blank
+// rows and a row of content keeps the row: the blank rows give way, all of
+// them at once.
+func (f Frame) InnerHeight(height int) int {
+	avail := max(height-frameH, 0)
+	top, bottom := f.blankRows(avail, min(avail, 1))
+	return avail - top - bottom
+}
+
 // blankRows returns the blank rows kept above and below rows of content when
 // the borders leave avail rows: all of them when the content leaves room for
 // all, else none, so that a box never has a blank row on one side only.
@@ -149,6 +161,37 @@ func (f Frame) Layout(want, room geom.Size) Layout {
 // line of body and as high as its lines.
 func (f Frame) Fit(body string, room geom.Size) Layout {
 	return f.Layout(geom.Size{W: lipgloss.Width(body), H: strings.Count(body, "\n") + 1}, room)
+}
+
+// View draws body in the box it gets in room: Render(body, Fit(body, room).Outer).
+func (f Frame) View(body string, room geom.Size) string {
+	return f.Render(body, f.Fit(body, room))
+}
+
+// ViewRows draws rows in the box they get in room, as View does for a body, and
+// scrolls them when they do not all fit: it shows as many rows from row top as
+// the room leaves, top kept so that the last row can stand at the bottom, and
+// puts the position, "3/10", in the top border before the keys, in place of
+// Note. The box is as wide as the widest of all the rows, also while others
+// show, and as wide as the widest position needs, so that it keeps its size
+// while the rows scroll. A room with no row to show limits only the width, and
+// one row shows, as for a caller that chose its own rows.
+func (f Frame) ViewRows(rows []string, top int, room geom.Size) string {
+	want := geom.Size{W: lipgloss.Width(strings.Join(rows, "\n")), H: len(rows)}
+	l := f.Layout(want, room)
+	if !l.CutH {
+		return f.Render(strings.Join(rows, "\n"), l)
+	}
+	n := len(rows)
+	f.Note = fmt.Sprintf("%d/%d", n, n) // the widest position: the box keeps its width
+	l = f.Layout(want, room)
+	if l.Inner.H < 1 {
+		l = f.Layout(geom.Size{W: want.W, H: 1}, geom.Size{W: room.W})
+	}
+	visible := l.Inner.H
+	top = min(max(top, 0), n-visible)
+	f.Note = fmt.Sprintf("%d/%d", top+1, n)
+	return f.Render(strings.Join(rows[top:top+visible], "\n"), l)
 }
 
 // borderRoom returns the room the borders of a box width wide leave their
@@ -363,6 +406,7 @@ type Box struct {
 	TwoWay                    []string
 	FirstKey                  bool
 	keys                      keymap.KeyMapView
+	theme                     theme.Theme
 }
 
 // NewBox returns the box of cfg. It panics when it names no action, or when
@@ -374,7 +418,7 @@ func NewBox(cfg Config) Box {
 			BlankTop: cfg.BlankTop, BlankBottom: cfg.BlankBottom, BottomMsgRoom: cfg.BottomMsgRoom,
 		},
 		TopActions: slices.Clone(cfg.TopActions), BottomActions: slices.Clone(cfg.BottomActions),
-		State: cfg.State, TwoWay: slices.Clone(cfg.TwoWay), FirstKey: cfg.FirstKey, keys: cfg.Keys,
+		State: cfg.State, TwoWay: slices.Clone(cfg.TwoWay), FirstKey: cfg.FirstKey, keys: cfg.Keys, theme: cfg.Theme,
 	}
 	b.need(cfg.Keys)
 	return b
@@ -389,10 +433,44 @@ func (b Box) need(v keymap.KeyMapView) {
 	bubble.Need("popup", v, named...)
 }
 
+// SetTheme returns b in the look of t, as after the user picked another
+// theme.
+func (b Box) SetTheme(t theme.Theme) Box {
+	b.theme = t
+	return b
+}
+
+// SetStyles returns b in the styles s.
+func (b Box) SetStyles(s Styles) Box {
+	b.Styles = s
+	return b
+}
+
+// SetTitle returns b with the name title at the left of the top border.
+func (b Box) SetTitle(title string) Box {
+	b.Title = title
+	return b
+}
+
 // SetNote returns b with note before its top keys, for what is no key (a
 // position, 3/10); "" shows none.
 func (b Box) SetNote(note string) Box {
 	b.Note = note
+	return b
+}
+
+// SetState returns b whose State is f: the state of an action whose label
+// shows it.
+func (b Box) SetState(f func(action string) int) Box {
+	b.State = f
+	return b
+}
+
+// SetKeys returns b showing the keys of the page v is a view of, as after the
+// user changed them; it panics when v lacks an action b names (bubble.Need).
+func (b Box) SetKeys(v keymap.KeyMapView) Box {
+	b.need(v)
+	b.keys = v
 	return b
 }
 
@@ -404,6 +482,9 @@ func (b Box) SetMsg(msg string) Box {
 	return b
 }
 
+// ClearMsg returns b with its bottom keys again.
+func (b Box) ClearMsg() Box { return b.SetMsg("") }
+
 // Layout returns the box for content of size want, at most room, as
 // Frame.Layout with the keys of its actions.
 func (b Box) Layout(want, room geom.Size) Layout { return b.frame().Layout(want, room) }
@@ -411,6 +492,16 @@ func (b Box) Layout(want, room geom.Size) Layout { return b.frame().Layout(want,
 // Fit returns the box for body, at most room, as Frame.Fit with the keys of
 // its actions.
 func (b Box) Fit(body string, room geom.Size) Layout { return b.frame().Fit(body, room) }
+
+// View draws body in the box it gets in room, as Frame.View with the keys of
+// its actions.
+func (b Box) View(body string, room geom.Size) string { return b.frame().View(body, room) }
+
+// ViewRows draws rows and scrolls them, as Frame.ViewRows with the keys of its
+// actions.
+func (b Box) ViewRows(rows []string, top int, room geom.Size) string {
+	return b.frame().ViewRows(rows, top, room)
+}
 
 // Render draws body in the box l (from Layout or Fit), exactly l.Outer wide and
 // high, as Frame.Render with the keys of its actions.

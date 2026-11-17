@@ -11,6 +11,14 @@ import (
 	"jdiff/internal/geom"
 )
 
+// Room returns the most a popup may take on a screen of size screen that
+// leaves margin columns and rows of the screen visible on every side: the
+// screen less a margin on either side; at least 1 a side, so that it is a
+// limit for a popup also on a screen too small (where 0 means no limit).
+func Room(screen geom.Size, margin int) geom.Size {
+	return geom.Size{W: max(screen.W-2*margin, 1), H: max(screen.H-2*margin, 1)}
+}
+
 // Center returns base (a screen of size screen) with popup drawn over its
 // middle.
 func Center(base, popup string, screen geom.Size) string {

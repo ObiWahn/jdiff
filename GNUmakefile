@@ -22,11 +22,15 @@ build: | $(BUILD_DIR)/
 
 # Sweeps, tests named ...Sweep, draw thousands of frames in one goroutine:
 # the race detector finds nothing there but makes them ten times slower.
+# TestAtSameAsSlow, copied with package overlay, compares At with a slow
+# version over 30000 random views: a sweep, though not named so, which a copy
+# keeps as it is.
+sweeps = Sweep$$|^TestAtSameAsSlow$$
 test: | $(BUILD_DIR)/
 	timeout $(COMPILE_TIMEOUT) go test -race -count=1 -run '^$$' ./... 2>&1 | tee $(BUILD_DIR)/test.log
 	timeout $(COMPILE_TIMEOUT) go test -count=1 -run '^$$' ./... 2>&1 | tee -a $(BUILD_DIR)/test.log
-	timeout $(TEST_TIMEOUT) go test -race -count=1 -skip 'Sweep$$' ./... 2>&1 | tee -a $(BUILD_DIR)/test.log
-	timeout $(TEST_TIMEOUT) go test -count=1 -run 'Sweep$$' ./... 2>&1 | tee -a $(BUILD_DIR)/test.log
+	timeout $(TEST_TIMEOUT) go test -race -count=1 -skip '$(sweeps)' ./... 2>&1 | tee -a $(BUILD_DIR)/test.log
+	timeout $(TEST_TIMEOUT) go test -count=1 -run '$(sweeps)' ./... 2>&1 | tee -a $(BUILD_DIR)/test.log
 
 # All tests with the race detector, the sweeps too: before a release.
 test-race: | $(BUILD_DIR)/

@@ -139,6 +139,15 @@ func Text(s string) string {
 	return b.String()
 }
 
+// Name returns s with every control character as its control picture (␉ ␇ ␛,
+// DEL as ␡). For a name from the file system: raw, a tab shifts the columns, a
+// bell rings and an escape starts a sequence.
+func Name(s string) string { return pictures(s, false) }
+
+// Styled is Name for an already styled line: it keeps the escape character,
+// which starts the line's own colour sequences.
+func Styled(s string) string { return pictures(s, true) }
+
 func pictures(s string, keepEscape bool) string {
 	return strings.Map(func(r rune) rune {
 		switch {
