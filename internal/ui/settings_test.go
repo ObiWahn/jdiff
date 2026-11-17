@@ -430,7 +430,7 @@ func TestSettingsIgnoredHideSweep(t *testing.T) {
 				t.Fatal(err)
 			}
 			what := fmt.Sprintf("ignored_hide, height %d", height)
-			h := popupHeight(n, height) - 2
+			h := fitRows(n, popupRoom(0, height))
 			check := func(k string, shown []int) []int {
 				t.Helper()
 				view := s.frame()
@@ -541,15 +541,15 @@ func TestSettingsKeymap(t *testing.T) {
 
 	// Two ways: two keys, in the order of the row.
 	keymapTo(t, s, "diff_view", "change", "]")
-	pressRoot(s, "enter", "f8")
-	if v := view(); s.keymap.capture == nil || !strings.Contains(v, "key 2 of 2") || !strings.Contains(v, " F8█ ") {
-		t.Fatalf("f8: want the second key asked for:\n%s", v)
+	pressRoot(s, "enter", "f9")
+	if v := view(); s.keymap.capture == nil || !strings.Contains(v, "key 2 of 2") || !strings.Contains(v, " F9█ ") {
+		t.Fatalf("f9: want the second key asked for:\n%s", v)
 	}
 	pressRoot(s, "ctrl+g")
-	if r := rowsOf(cfg.Keys.Rows("diff_view"), "change"); len(r) != 1 || !slices.Equal(r[0].Keys, []string{"f8", "ctrl+g"}) {
-		t.Errorf("f8 ctrl+g: %+v, msg %q", r, s.keymap.msg)
+	if r := rowsOf(cfg.Keys.Rows("diff_view"), "change"); len(r) != 1 || !slices.Equal(r[0].Keys, []string{"f9", "ctrl+g"}) {
+		t.Errorf("f9 ctrl+g: %+v, msg %q", r, s.keymap.msg)
 	}
-	if !strings.Contains(saved(), `{ action = "change", keys = ["f8", "ctrl+g"] }`) {
+	if !strings.Contains(saved(), `{ action = "change", keys = ["f9", "ctrl+g"] }`) {
 		t.Errorf("not saved as Bubble Tea names the keys:\n%s", saved())
 	}
 	pressRoot(s, "a")
@@ -671,7 +671,7 @@ func TestSettingsKeymapSweep(t *testing.T) {
 				return found
 			}
 			what := fmt.Sprintf("keys, height %d", height)
-			h := popupHeight(n, height) - 2
+			h := fitRows(n, popupRoom(0, height))
 			check := func(k string, shown []int) []int {
 				t.Helper()
 				view := s.frame()
@@ -1181,6 +1181,7 @@ func TestKeybindingsDoc(t *testing.T) {
 		{"README (`jdiff --readme`)", p.Rows(keys.DocView)},
 		{"Everywhere", p.Rows(keys.Everywhere)},
 		{"All popups (`popup`)", p.Rows(keys.Popup)},
+		{"Help (`help_popup`)", p.Rows(keys.HelpPopup)},
 		{"Jump marks (`marks_popup`)", p.Rows(keys.MarksPopup)},
 		{"Settings (`settings_popup`)", p.Rows(keys.SettingsPopup)},
 		{"Patterns of ignored_hide (`ignored_hide`)", p.Rows(keys.IgnoredHide)},

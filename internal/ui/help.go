@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"jdiff/internal/config"
+	"jdiff/internal/geom"
 	"jdiff/internal/keys"
 	"jdiff/internal/popup"
 )
@@ -50,7 +51,7 @@ type Help struct {
 	cfg           *config.Config
 	lines         []binding // of cfg.Keys, again on each opening: the settings change them
 	rows          []string  // the lines drawn, wrapped to the width while open
-	boxWidth      int
+	wide          int // the width of the widest row: what the popup asks for
 	open          bool
 	top           int // first shown row of the popup
 	width, height int
@@ -96,7 +97,7 @@ func (h *Help) key(k string) tea.Cmd {
 		h.wrap()
 		return nil
 	}
-	cmd, _ := popupNav(h.cfg.Keys, k, keys.Popup, "help", &h.open, h.scroll)
+	cmd, _ := popupNav(h.cfg.Keys, k, keys.HelpPopup, "help", &h.open, h.scroll)
 	return cmd
 }
 
@@ -123,8 +124,14 @@ func popupNav(km *keys.Map, k, page, opener string, open *bool, move func(delta 
 	return nil, true
 }
 
-// boxHeight is the height of the popup.
-func (h *Help) boxHeight() int { return popupHeight(len(h.rows), h.height) }
+// box is the popup's box: its keys are those of the page keys.HelpPopup.
+func (h *Help) box() popup.Box { return keyBox(h.cfg.Keys, keys.HelpPopup, "keys", "close") }
+
+// room is the most the popup may take.
+func (h *Help) room() geom.Size { return popupRoom(h.width, h.height) }
+
+// visible is how many rows the popup shows.
+func (h *Help) visible() int { return fitRows(len(h.rows), h.room()) }
 
 // scroll moves the shown lines by delta; from the top, it moves on by two
 // at once, as the window never starts at the second line.
@@ -133,7 +140,7 @@ func (h *Help) scroll(delta int) {
 	if top == 1 && delta > 0 {
 		top = 2
 	}
-	h.top = windowAt(top, h.boxHeight()-2, len(h.rows)).first
+	h.top = windowAt(top, h.visible(), len(h.rows)).first
 }
 
 // wrap draws the lines into rows as wide as the screen allows: what does not
@@ -145,7 +152,7 @@ func (h *Help) wrap() {
 	for _, b := range h.lines {
 		keyW = max(keyW, ansi.StringWidth(shownKeys(b.key)))
 	}
-	inner := plainBox("keys").InnerWidth(h.width) // the rows wrap inside the frame
+	inner := h.box().InnerWidth(h.width) // the rows wrap inside the frame
 	h.rows = h.rows[:0]
 	for _, b := range h.lines {
 		switch {
@@ -158,7 +165,7 @@ func (h *Help) wrap() {
 			h.rows = append(h.rows, wrapRows(key, keyW+4, b.what, inner, lipgloss.NewStyle())...)
 		}
 	}
-	h.boxWidth = plainBox("keys").Fit(strings.Join(h.rows, "\n"), popup.Size{W: h.width}).Outer.W
+	h.wide = lipgloss.Width(strings.Join(h.rows, "\n"))
 }
 
 // wrapRows returns the rows of text in style after prefix, which is indent
@@ -187,10 +194,11 @@ func (h *Help) frame() string {
 		return base
 	}
 	t := h.cfg.Theme
-	lines := windowAt(h.top, h.boxHeight()-2, len(h.rows)).rows(t, len(h.rows), func(i int) string { return h.rows[i] })
-	b := plainBox("keys")
-	if h.boxHeight()-2 < len(h.rows) {
+	rows := h.visible()
+	lines := windowAt(h.top, rows, len(h.rows)).rows(t, len(h.rows), func(i int) string { return h.rows[i] })
+	b := h.box()
+	if rows < len(h.rows) {
 		b = b.SetNote(fmt.Sprintf("%d/%d", h.top+1, len(h.rows))) // where it stands
 	}
-	return popupBox{b, lines, h.boxWidth, h.boxHeight()}.over(t, base, h.width)
+	return popupBox{b, lines, geom.Size{W: h.wide, H: len(lines)}, h.room()}.over(t, base, h.width)
 }

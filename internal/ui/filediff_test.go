@@ -41,7 +41,7 @@ func keyMsgs(k string) []tea.KeyPressMsg {
 var keyCodes = map[string]rune{
 	"enter": tea.KeyEnter, "tab": tea.KeyTab, "esc": tea.KeyEsc, "backspace": tea.KeyBackspace,
 	"pgup": tea.KeyPgUp, "pgdown": tea.KeyPgDown, "f5": tea.KeyF5, "up": tea.KeyUp,
-	"down": tea.KeyDown, "space": tea.KeySpace, "delete": tea.KeyDelete, "f8": tea.KeyF8,
+	"down": tea.KeyDown, "space": tea.KeySpace, "delete": tea.KeyDelete, "f8": tea.KeyF8, "f9": tea.KeyF9,
 	"left": tea.KeyLeft, "right": tea.KeyRight, "home": tea.KeyHome, "end": tea.KeyEnd,
 }
 

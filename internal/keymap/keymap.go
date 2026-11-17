@@ -22,8 +22,10 @@
 // are the keys, help describes them, label is the word of a status bar by the
 // state of the action, setting is what a setting does while on, display shows
 // the keys in a help instead of their names (none: the application shows the
-// names). A user's file changes only keys, never these words; a row whose
-// keys it replaces loses its display, which showed the keys replaced. In help,
+// names), hidden = true hides the row from the hints a widget draws, its keys
+// still work (the help page comes from the table help, which decides apart).
+// A user's file changes only keys, never these words; a row whose keys it
+// replaces loses its display, which showed the keys replaced. In help,
 // setting and note, {action} stands for the keys of the first row of action,
 // {action:1} for those of its second row, so that the words follow the keys a
 // user's file sets (WithUser), which changes only keys. {table.action} and
@@ -73,6 +75,9 @@ type Row struct {
 	Help    string
 	Setting string
 	Display string
+	// Hidden hides the row from the hints and short help a widget draws (teakeys
+	// gives its binding no help); its keys still work. Absent: shown.
+	Hidden bool
 }
 
 // LabelOf returns the word of the status bar in state, "" when there is none.
@@ -102,6 +107,13 @@ type Spec struct {
 	Pages map[string][]string
 	// TwoWay lists the actions whose rows take two keys, one for each way.
 	TwoWay []string
+	// MayShareKey lists sets of actions that never act together, because the
+	// application's state keeps them apart (a list and its input line): an
+	// action of one set may share a key with an action of another set, in a
+	// table and on a page; two actions of one set, or of none, still conflict
+	// (Conflicts). A widget that has such states exports its sets, and the
+	// application lists them here.
+	MayShareKey [][]string
 }
 
 // Keymap is a file read with its Spec. Its methods do not change it.
@@ -216,6 +228,67 @@ func (m *Keymap) RowsOn(page, action string) []Row {
 		}
 	}
 	return nil
+}
+
+// KeyMapView is a view of a keymap on one of its pages, what a widget takes
+// its keys from: the tables of the page's entry in Spec.Pages, in order, or, a
+// page not in Pages, the table of its own name. It is a value: a keymap and a
+// page name; it holds no rows, so a changed keymap needs a new view. The zero
+// KeyMapView has no keys: a widget given none can say so (Missing).
+type KeyMapView struct {
+	km   *Keymap
+	name string
+}
+
+// View returns the view of m on the page called page; without a keymap (nil)
+// the zero KeyMapView.
+func (m *Keymap) View(page string) KeyMapView {
+	if m == nil {
+		return KeyMapView{}
+	}
+	return KeyMapView{m, page}
+}
+
+// IsZero reports whether p has no keymap: no keys at all.
+func (p KeyMapView) IsZero() bool { return p.km == nil }
+
+// Name returns the name of the page ("" for the zero KeyMapView).
+func (p KeyMapView) Name() string { return p.name }
+
+// Rows returns the rows of action on p, in the first table of the page that
+// has it (RowsOn); nil when none has it, and for the zero KeyMapView.
+func (p KeyMapView) Rows(action string) []Row {
+	if p.km == nil {
+		return nil
+	}
+	return p.km.RowsOn(p.name, action)
+}
+
+// Key returns what key k, named as a key press names it, does on p (Key); no
+// action for the zero KeyMapView.
+func (p KeyMapView) Key(k string) Hit {
+	if p.km == nil {
+		return Hit{}
+	}
+	return p.km.Key(p.name, k)
+}
+
+// TwoWay reports whether action is one of Spec.TwoWay (TwoWay); false for the
+// zero KeyMapView.
+func (p KeyMapView) TwoWay(action string) bool { return p.km != nil && p.km.TwoWay(action) }
+
+// Missing returns the actions that have no row on p, in the order given, all
+// of them for the zero KeyMapView: what a widget needs and its page lacks. An
+// application checks each page it hands to a widget at startup, and a widget
+// checks its own page when it is made.
+func (p KeyMapView) Missing(actions ...string) []string {
+	var missing []string
+	for _, a := range actions {
+		if len(p.Rows(a)) == 0 {
+			missing = append(missing, a)
+		}
+	}
+	return missing
 }
 
 // name is a name of a table or an action.
@@ -447,7 +520,10 @@ func (m *Keymap) Load(path string) (*Keymap, []string) {
 	return m.WithUser(string(data))
 }
 
-// Conflicts returns the keys with two actions in one table.
+// Conflicts returns the keys with two actions in one table, and the keys that
+// rows of two tables of a page bind to different actions, so that the first
+// table's action hides the other's on that page. Two actions of different sets
+// of Spec.MayShareKey may share a key.
 func (m *Keymap) Conflicts() []string {
 	var problems []string
 	for _, t := range m.spec.Tables {
@@ -455,14 +531,61 @@ func (m *Keymap) Conflicts() []string {
 		for _, r := range m.tables[t] {
 			for _, k := range r.Keys {
 				k, _ = KeyPress(k) // m<letter> and m are one key press
-				if a, ok := actions[k]; ok && a != r.Action {
+				if a, ok := actions[k]; ok && a != r.Action && !m.mayShareKey(a, r.Action) {
 					problems = append(problems, "key "+k+" has two actions in "+t+": "+a+", "+r.Action)
 				}
 				actions[k] = r.Action
 			}
 		}
 	}
+	for _, page := range slices.Sorted(maps.Keys(m.spec.Pages)) {
+		problems = append(problems, m.pageConflicts(page)...)
+	}
 	return problems
+}
+
+// holder is an action that binds a key in a table.
+type holder struct{ action, table string }
+
+// pageConflicts returns the keys of page that rows of two of its tables bind
+// to different actions; those of one table are Conflicts' of the table.
+func (m *Keymap) pageConflicts(page string) []string {
+	var problems []string
+	held := map[string][]holder{}
+	for _, t := range m.spec.Pages[page] {
+		for _, r := range m.tables[t] {
+			for _, k := range r.Keys {
+				k, _ = KeyPress(k)
+				for _, h := range held[k] {
+					if h.table == t || h.action == r.Action || m.mayShareKey(h.action, r.Action) {
+						continue
+					}
+					p := "key " + k + " has two actions on page " + page + ": " + h.action + " (" + h.table + "), " + r.Action + " (" + t + ")"
+					if !slices.Contains(problems, p) {
+						problems = append(problems, p)
+					}
+				}
+				held[k] = append(held[k], holder{r.Action, t})
+			}
+		}
+	}
+	return problems
+}
+
+// mayShareKey reports whether a and b are in different sets of
+// Spec.MayShareKey.
+func (m *Keymap) mayShareKey(a, b string) bool {
+	for i, set := range m.spec.MayShareKey {
+		if !slices.Contains(set, a) {
+			continue
+		}
+		for j, other := range m.spec.MayShareKey {
+			if i != j && slices.Contains(other, b) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // tablesOf returns the tables with a row of action, in the order of
@@ -477,7 +600,8 @@ func (m *Keymap) tablesOf(action string) []string {
 	return of
 }
 
-// Problems returns what is wrong with m: the Conflicts, a table or an action
+// Problems returns what is wrong with m: the Conflicts (in a table, and on a
+// page), a table or an action
 // whose name a placeholder cannot take, a line of the help
 // with an action that has no help, a placeholder without its row, a line of
 // the help or a placeholder without a table for an action in several tables,

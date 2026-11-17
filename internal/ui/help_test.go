@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"jdiff/internal/config"
+	"jdiff/internal/geom"
 	"jdiff/internal/keys"
 )
 
@@ -182,8 +183,8 @@ func TestHelpArrowsSweep(t *testing.T) {
 			h.Update(tea.WindowSizeMsg{Width: 80, Height: height})
 			pressRoot(h, "?")
 			rows = min(rows, n) // room for more: the box stays at the lines' height
-			if h.boxHeight()-2 != rows {
-				t.Fatalf("height %d: %d rows in the box, want %d", height, h.boxHeight()-2, rows)
+			if h.visible() != rows {
+				t.Fatalf("height %d: %d rows in the box, want %d", height, h.visible(), rows)
 			}
 			keys := append(slices.Repeat([]string{"j"}, n+2), slices.Repeat([]string{"k"}, n+2)...)
 			for step, k := range append([]string{""}, keys...) {
@@ -239,12 +240,17 @@ func TestHelpArrowsSweep(t *testing.T) {
 // least with a column left for the words, keyW+9, up to one past all fit; 80
 // and 100 must stay, where lines were cut before. The box is as wide as its
 // widest row, with border and padding.
+// helpBoxWidth is the width of the popup of h, borders included.
+func helpBoxWidth(h *Help) int {
+	return h.box().Layout(geom.Size{W: h.wide}, h.room()).Outer.W
+}
+
 func TestHelpWrapsSweep(t *testing.T) {
 	t.Parallel()
 	probe := WithHelp(config.Default(), newTestDiff())
 	probe.Update(tea.WindowSizeMsg{Width: 1000, Height: 20})
 	pressRoot(probe, "?")
-	fits, keyW := probe.boxWidth, 0
+	fits, keyW := helpBoxWidth(probe), 0
 	for _, b := range probe.lines {
 		keyW = max(keyW, ansi.StringWidth(shownKeys(b.key)))
 	}
@@ -261,14 +267,14 @@ func TestHelpWrapsSweep(t *testing.T) {
 				t.Fatalf("%d rows shown of %d", len(got), len(h.rows))
 			}
 			if wrapped := len(h.rows) > len(h.lines); wrapped != (width < fits) {
-				t.Errorf("%d rows of %d lines in a box %d wide, all fit from %d", len(h.rows), len(h.lines), h.boxWidth, fits)
+				t.Errorf("%d rows of %d lines in a box %d wide, all fit from %d", len(h.rows), len(h.lines), helpBoxWidth(h), fits)
 			}
 			rowW := 0
 			for _, r := range got {
 				rowW = max(rowW, ansi.StringWidth(r))
 			}
-			if h.boxWidth != rowW+4 {
-				t.Errorf("box %d wide for rows up to %d wide", h.boxWidth, rowW)
+			if helpBoxWidth(h) != rowW+4 {
+				t.Errorf("box %d wide for rows up to %d wide", helpBoxWidth(h), rowW)
 			}
 			text := noSpace(strings.Join(got, " "))
 			if strings.Contains(text, "…") {

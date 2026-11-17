@@ -14,6 +14,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"jdiff/internal/config"
+	"jdiff/internal/geom"
 	"jdiff/internal/gitsrc"
 	"jdiff/internal/keys"
 	"jdiff/internal/source"
@@ -1072,7 +1073,7 @@ func TestStatusBarOneColor(t *testing.T) {
 		t.Errorf("status bar not in the hint style alone:\n%q", v[strings.LastIndex(v, "\n")+1:])
 	}
 	b := keyBox(l.cfg.Keys, keys.MarksPopup, "marks", "jump", "close")
-	if got := (popupBox{b, nil, 60, 2}).drawn(l.cfg.Theme); !strings.Contains(got, hint.Render("↵ jump · esc/q close")) {
+	if got := (popupBox{b, nil, geom.Size{W: 40}, geom.Size{W: 60}}).drawn(l.cfg.Theme); !strings.Contains(got, hint.Render("↵ jump · esc/q close")) {
 		t.Errorf("popup's top border %q", got)
 	}
 }
@@ -1086,13 +1087,14 @@ func TestPopupFrame(t *testing.T) {
 	th := l.cfg.Theme
 	b := keyBox(l.cfg.Keys, keys.MarksPopup, "marks", "jump", "close")
 	lines := []string{"m0", "m1"}
-	p := popupBox{b, lines, popupWidth(b, lines, 0, 80), 4}
+	size := geom.Size{W: wantWidth(lines, 0), H: len(lines)}
+	p := popupBox{b, lines, size, geom.Size{W: 80}}
 	want := "╭─ marks ─ ↵ jump · esc/q close ─╮\n│ m0" + strings.Repeat(" ", 28) + " │\n│ m1" + strings.Repeat(" ", 28) + " │\n╰" + strings.Repeat("─", 32) + "╯"
 	if got := ansi.Strip(p.drawn(th)); got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 	b = b.SetMsg("x0 is set, x1\tnot")
-	p = popupBox{b, lines, popupWidth(b, lines, 0, 80), 4}
+	p = popupBox{b, lines, size, geom.Size{W: 80}}
 	got := p.drawn(th)
 	if rows := strings.Split(ansi.Strip(got), "\n"); !strings.HasSuffix(rows[0], " ↵ jump · esc/q close ─╮") || !strings.HasSuffix(rows[3], " "+printable(b.Msg)+" ─╯") {
 		t.Errorf("with a message:\n%s", ansi.Strip(got))
@@ -1101,10 +1103,10 @@ func TestPopupFrame(t *testing.T) {
 		t.Errorf("the message is not in popup-message-style:\n%q", got)
 	}
 	b = b.SetMsg(strings.Repeat("m", 50))
-	if w := popupWidth(b, lines, 0, 80); w != 56 { // the message, its spaces, a line on each side, the corners
+	if w := (popupBox{b, lines, size, geom.Size{W: 80}}).layout().Outer.W; w != 56 { // the message, its spaces, a line on each side, the corners
 		t.Errorf("a message of 50: width %d, want 56", w)
 	}
-	p = popupBox{b, lines, popupWidth(b, lines, 0, 24), 4}
+	p = popupBox{b, lines, size, geom.Size{W: 24}}
 	rows := strings.Split(ansi.Strip(p.drawn(th)), "\n")
 	for _, r := range rows {
 		if ansi.StringWidth(r) != 24 {

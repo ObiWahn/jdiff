@@ -167,9 +167,6 @@ func (p *MarksPopup) key(k string) tea.Cmd {
 	return nil
 }
 
-// boxHeight is the height of the popup.
-func (p *MarksPopup) boxHeight() int { return popupHeight(len(p.cfg.Marks()), p.height) }
-
 func (p *MarksPopup) move(delta int) { p.moveIn(delta, len(p.cfg.Marks())) }
 
 func (p *MarksPopup) View() tea.View { return tea.NewView(p.frame()) }

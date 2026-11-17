@@ -12,6 +12,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"jdiff/internal/config"
+	"jdiff/internal/geom"
 	"jdiff/internal/keymap"
 	"jdiff/internal/keys"
 	"jdiff/internal/popup"
@@ -634,7 +635,7 @@ func (p *SettingsPopup) frame() string {
 		return view
 	}
 	b := keyBox(km, keys.InputLine, name, "done", "cancel")
-	return inputPopup(t, p.width, b, printable(p.input.text), p.inputErr, true).over(t, view, p.width)
+	return inputPopup(p.width, b, printable(p.input.text), p.inputErr, true).over(t, view, p.width)
 }
 
 // changedMark explains the * of the rows a user's file changes, in the
@@ -662,14 +663,14 @@ func (p *SettingsPopup) keymapFrame(view string) string {
 		ask = fmt.Sprintf("press key %d of %d, in the order of the help", len(c.pressed)+1, c.want)
 	}
 	capture := keyBox(km, keys.KeyCapture, c.line.row.Action+" in "+c.line.page, "cancel").SetNote(ask)
-	return inputPopup(t, p.width, capture, strings.Join(keys.Shown(c.pressed), " "), "", true).over(t, view, p.width)
+	return inputPopup(p.width, capture, strings.Join(keys.Shown(c.pressed), " "), "", true).over(t, view, p.width)
 }
 
 // keymapAsk draws over view what the list of the keys asks for: line in a
 // popup in box b, as wide as they need, up to the screen.
 func (p *SettingsPopup) keymapAsk(view string, b popup.Box, line string) string {
 	lines := []string{" " + line + " "}
-	return popupBox{b, lines, popupWidth(b, lines, 0, p.width), len(lines) + 2}.over(p.cfg.Theme, view, p.width)
+	return popupBox{b, lines, geom.Size{W: wantWidth(lines, 0), H: len(lines)}, geom.Size{W: p.width}}.over(p.cfg.Theme, view, p.width)
 }
 
 // keymapItems returns the items of the list of the keys of km for lines: a *

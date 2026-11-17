@@ -116,6 +116,12 @@ These keys are rows of [keybindings.toml](config.md#keybindingstoml) too, each p
 | `ctrl+c` | quit |
 | `down` `up`, `j` `k` | move down, up |
 
+### Help (`help_popup`)
+
+| Key | Action |
+|---|---|
+| `esc` `q` `?` | close the help |
+
 ### Jump marks (`marks_popup`)
 
 | Key | Action |

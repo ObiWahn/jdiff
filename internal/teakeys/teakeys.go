@@ -57,9 +57,34 @@ func shown(r keymap.Row, gen func([]string) string) string {
 	return gen(r.Keys)
 }
 
+// Visible returns the bindings of bs that a hint shows: those enabled and with
+// a help key. A hidden row's binding has none, and bubbles' help.Model draws a
+// binding without help as a blank item (it skips only a disabled one, which
+// would not match its keys either), so a status bar, and the ShortHelp and
+// FullHelp of a widget, pass their bindings through Visible. A key without
+// words shows alone.
+func Visible(bs ...key.Binding) []key.Binding {
+	var shown []key.Binding
+	for _, b := range bs {
+		if b.Enabled() && b.Help().Key != "" {
+			shown = append(shown, b)
+		}
+	}
+	return shown
+}
+
+// words returns the help of the binding of r as gen shows its keys, and its
+// label: none for a hidden row, whose keys work but no hint shows them.
+func words(r keymap.Row, gen func([]string) string) (help, desc string) {
+	if r.Hidden {
+		return "", ""
+	}
+	return shown(r, gen), r.LabelOf(0)
+}
+
 // Binding returns the keys of all rows of action in table as one binding;
 // its help shows the first row: its display, else its keys (Display, joined
-// with /), and its label, none without one. fallback when the table has no
+// with /), and its label, none without one; none at all for a hidden row. fallback when the table has no
 // row of action. Rows without keys give a binding without keys, which does
 // nothing.
 func Binding(km *keymap.Keymap, table, action string, fallback key.Binding) key.Binding {
@@ -72,6 +97,13 @@ func BindingOn(km *keymap.Keymap, page, action string, fallback key.Binding) key
 	return binding(km.RowsOn(page, action), fallback)
 }
 
+// ViewBinding is Binding on the rows of action on v (keymap.KeyMapView.Rows):
+// the fallback for the zero KeyMapView and for an action the page has no row
+// of.
+func ViewBinding(v keymap.KeyMapView, action string, fallback key.Binding) key.Binding {
+	return binding(v.Rows(action), fallback)
+}
+
 // binding returns the keys of rows as one binding, as Binding.
 func binding(rows []keymap.Row, fallback key.Binding) key.Binding {
 	if len(rows) == 0 {
@@ -81,7 +113,8 @@ func binding(rows []keymap.Row, fallback key.Binding) key.Binding {
 	for _, r := range rows {
 		keys = append(keys, r.Keys...)
 	}
-	return bind(keys, shown(rows[0], displayAll), rows[0].LabelOf(0))
+	help, desc := words(rows[0], displayAll)
+	return bind(keys, help, desc)
 }
 
 // displayAll returns keys as a help shows them, joined with /.
@@ -125,12 +158,19 @@ func TwoWayOn(km *keymap.Keymap, page, action string, fwd, back key.Binding) (ke
 	return twoWay(km.RowsOn(page, action), fwd, back)
 }
 
+// ViewTwoWay is TwoWay on the rows of action on v (keymap.KeyMapView.Rows):
+// the fallbacks for the zero KeyMapView and for an action the page has no row
+// of.
+func ViewTwoWay(v keymap.KeyMapView, action string, fwd, back key.Binding) (key.Binding, key.Binding) {
+	return twoWay(v.Rows(action), fwd, back)
+}
+
 // twoWay returns the bindings of rows of a two-way action, as TwoWay.
 func twoWay(rows []keymap.Row, fwd, back key.Binding) (key.Binding, key.Binding) {
 	if len(rows) == 0 {
 		return fwd, back
 	}
-	help := shown(rows[0], twoWayHelp)
+	help, desc := words(rows[0], twoWayHelp)
 	way := func(i int) key.Binding {
 		var keys []string
 		for _, r := range rows {
@@ -138,14 +178,15 @@ func twoWay(rows []keymap.Row, fwd, back key.Binding) (key.Binding, key.Binding)
 				keys = append(keys, r.Keys[i])
 			}
 		}
-		return bind(keys, help, rows[0].LabelOf(0))
+		return bind(keys, help, desc)
 	}
 	return way(0), way(1)
 }
 
 // Shown returns how a hint shows the keys of action in table (the first table
 // that has it when table is empty): the first row's display, else its keys
-// as twoWayHelp shows them; "" without a row.
+// as twoWayHelp shows them; "" without a row. A hidden row is shown: hidden
+// hides a binding from a hint (Visible), not a row from the help page.
 func Shown(km *keymap.Keymap, table, action string) string {
 	if rows := km.RowsAt(table, action); len(rows) > 0 {
 		return shown(rows[0], twoWayHelp)

@@ -33,6 +33,7 @@ const (
 // line there, then in InputLine.
 const (
 	Popup         = "popup"
+	HelpPopup     = "help_popup"
 	MarksPopup    = "marks_popup"
 	SettingsPopup = "settings_popup"
 	IgnoredHide   = "ignored_hide"
@@ -53,7 +54,7 @@ var twoWay = []string{"move", "page", "half_page", "ends", "scroll", "change", "
 // actions that go two ways.
 var Spec = keymap.Spec{
 	Tables: []string{Everywhere, DiffView, FlowView, CommitList, FileList, DocView,
-		Popup, MarksPopup, SettingsPopup, IgnoredHide, KeysPopup, KeyCapture, Confirm,
+		Popup, HelpPopup, MarksPopup, SettingsPopup, IgnoredHide, KeysPopup, KeyCapture, Confirm,
 		InputLine, GitDiffLine, SearchLine, TooSmall},
 	Pages: map[string][]string{
 		CommitList:    {CommitList, Everywhere},
@@ -61,6 +62,7 @@ var Spec = keymap.Spec{
 		DiffView:      {DiffView, Everywhere},
 		FlowView:      {FlowView, DiffView, Everywhere},
 		DocView:       {DocView, Everywhere},
+		HelpPopup:     {HelpPopup, Popup},
 		MarksPopup:    {MarksPopup, Popup},
 		SettingsPopup: {SettingsPopup, Popup},
 		IgnoredHide:   {IgnoredHide, Popup},

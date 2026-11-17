@@ -137,6 +137,9 @@ popup = [
     { action = "move", keys = ["down", "up"], help = "move down, up" },
     { action = "move", keys = ["j", "k"], help = "move down, up" },
 ]
+help_popup = [
+    { action = "close", keys = ["esc", "q", "?"], label = ["close"], help = "close the help" },
+]
 marks_popup = [
     { action = "jump", keys = ["enter"], label = ["jump"], help = "jump to the mark" },
     { action = "delete", keys = ["d", "delete"], label = ["delete"], help = "delete the mark" },

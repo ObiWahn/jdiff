@@ -8,6 +8,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"jdiff/internal/bubble"
 	"jdiff/internal/config"
 	"jdiff/internal/geom"
 	"jdiff/internal/keymap"
@@ -230,10 +231,23 @@ func boxRows(t *theme.Theme, width, height int, lines []string) string {
 	return b.String()
 }
 
-// popupHeight is the height of a popup of n lines, at least one, on a screen
-// height lines high: all lines when they fit, else the screen but a line above
-// and below.
-func popupHeight(n, height int) int { return min(max(n, 1)+2, max(height-2, minBoxHeight)) }
+// popupRoom is the most a popup may take: the width of the screen, its height
+// but a line above and below, at least a box with one line.
+func popupRoom(width, height int) geom.Size {
+	return geom.Size{W: width, H: max(height-2, minBoxHeight)}
+}
+
+// fitRows is how many of n lines a popup shows in room: all when they fit,
+// else what the room leaves inside the borders.
+func fitRows(n int, room geom.Size) int {
+	return (popup.Frame{}).Layout(geom.Size{H: n}, room).Inner.H
+}
+
+// wantWidth is the width a popup asks for to show lines: the widest of them,
+// at least least columns.
+func wantWidth(lines []string, least int) int {
+	return max(least, lipgloss.Width(strings.Join(lines, "\n")))
+}
 
 // emptyListWidth is the least width of the line of a listPopup without items.
 const emptyListWidth = 40
@@ -248,7 +262,7 @@ type listPopup struct {
 // moveIn moves the cursor by delta among n items.
 func (p *listPopup) moveIn(delta, n int) {
 	p.cursor = max(min(p.cursor+delta, n-1), 0)
-	p.top = windowAround(p.cursor, p.top, popupHeight(n, p.height)-2, n).first
+	p.top = windowAround(p.cursor, p.top, fitRows(n, popupRoom(p.width, p.height)), n).first
 }
 
 // draw draws the popup over base, in box b: the items all in a box, the
@@ -257,29 +271,30 @@ func (p *listPopup) moveIn(delta, n int) {
 // screen.
 func (p *listPopup) draw(t *theme.Theme, base string, b popup.Box, all []string, empty string) string {
 	n := len(all)
-	height := popupHeight(n, p.height)
-	lines := windowAround(p.cursor, p.top, height-2, n).rows(t, n, func(i int) string {
+	room := popupRoom(p.width, p.height)
+	lines := windowAround(p.cursor, p.top, fitRows(n, room), n).rows(t, n, func(i int) string {
 		if i == p.cursor {
 			return t.Cursor.Render(all[i])
 		}
 		return all[i]
 	})
-	width := popupWidth(b, all, 0, p.width)
+	want := geom.Size{W: wantWidth(all, 0), H: len(lines)} // the width of all items: it keeps while the list scrolls
 	if n == 0 {
-		lines, width = []string{t.Hint.Render(empty)}, popupWidth(b, nil, emptyListWidth, p.width)
+		lines, want = []string{t.Hint.Render(empty)}, geom.Size{W: emptyListWidth, H: 1}
 	}
-	return popupBox{b, lines, width, height}.over(t, base, p.width)
+	return popupBox{b, lines, want, room}.over(t, base, p.width)
 }
 
-// popupBox is a box drawn over the screen: its box, its lines, and its
-// width and height, borders included. All popups are one, so that they look
-// alike. The box shows the popup's name at the left of the top border, its
-// keys at the right end (keyBox), a message at the right of the bottom
-// border; the message may name files or quote git, so it is drawn printable.
+// popupBox is a box drawn over the screen: its box, its lines, the content
+// it asks for (want) and the most it may take (room). All popups are one, so
+// that they look alike. The box shows the popup's name at the left of the top
+// border, its keys at the right end (keyBox), a message at the right of the
+// bottom border; the message may name files or quote git, the box draws it
+// printable.
 type popupBox struct {
-	box   popup.Box
-	lines []string
-	w, h  int
+	box        popup.Box
+	lines      []string
+	want, room geom.Size
 }
 
 // keyBox returns the box titled title with the keys of actions on page at
@@ -287,31 +302,24 @@ type popupBox struct {
 // of the page that has an action decides, a two-way action shows once, an
 // action without a row is left out.
 func keyBox(km *keys.Map, page, title string, actions ...string) popup.Box {
-	return popup.NewBox(title, km.Keymap, page).SetTop(actions...)
+	return popup.NewBox(popup.Config{Common: bubble.Common{Title: title, Keys: km.Keymap.View(page)}, TopActions: actions})
 }
 
-// plainBox returns the box titled title without keys: what its frame shows
-// in the top border, a note (SetNote) or nothing.
-func plainBox(title string) popup.Box { return popup.NewBox(title, nil, "") }
-
-// printed returns b with its message printable.
-func printed(b popup.Box) popup.Box { return b.SetMsg(printable(b.Msg)) }
-
-// popupWidth returns the width of a popup in box b with lines: as wide as
-// they and the texts of its borders need, at least least columns inside, up
-// to width. A line wider than that is cut with ….
-func popupWidth(b popup.Box, lines []string, least, width int) int {
-	w := max(least, lipgloss.Width(strings.Join(lines, "\n")))
-	return printed(b).Layout(popup.Size{W: w}, popup.Size{W: width}).Outer.W
-}
+// layout returns the box p gets: what it asks for in the room it may take.
+func (p popupBox) layout() popup.Layout { return p.box.Layout(p.want, p.room) }
 
 // drawn returns p drawn, its frame in the colors of t: the rows between its
 // borders are its lines, cut with … where they do not fit, padded with empty
-// rows, each as wide as p.
+// rows, each as wide as the box.
 func (p popupBox) drawn(t *theme.Theme) string {
-	b := printed(p.box)
-	b.Styles = popup.Styles{Border: t.Decoration, Title: t.CommitHash, Hint: t.Hint, Msg: t.PopupMessage}
-	return b.Render(strings.Join(p.lines, "\n"), popup.Size{W: p.w, H: p.h})
+	b := p.box
+	b.Styles = popupStyles(t)
+	return b.Render(strings.Join(p.lines, "\n"), p.layout())
+}
+
+// popupStyles are the colors of the frame of a popup in theme t.
+func popupStyles(t *theme.Theme) popup.Styles {
+	return popup.Styles{Border: t.Decoration, Title: t.CommitHash, Hint: t.Hint, Msg: t.PopupMessage}
 }
 
 // over draws p centered over base, which is width columns wide.
@@ -495,25 +503,28 @@ func (li *list) render(t *theme.Theme, head string, item func(i int, st func(lip
 const minInputWidth = 40
 
 // inputPopup returns the popup holding a line typed, in box b: text with
-// the cursor at its end, centered between empty lines with centered, and err
-// below when set. It is at least minInputWidth wide and grows with them up
-// to width, beyond which the start of text is cut, so that its end stays
-// in view.
-func inputPopup(t *theme.Theme, width int, b popup.Box, text, err string, centered bool) popupBox {
+// the cursor at its end, centered between empty rows of the frame with
+// centered, and err as the box's message when set. It is at least
+// minInputWidth wide and grows with them up to width, beyond which the start
+// of text is cut, so that its end stays in view.
+func inputPopup(width int, b popup.Box, text, err string, centered bool) popupBox {
 	text += "█"
-	w := popupWidth(b, []string{text, err}, minInputWidth, width)
-	inner := b.InnerWidth(w)
+	if err != "" {
+		b = b.SetMsg(err)
+	}
+	if centered {
+		b.BlankTop, b.BlankBottom = 1, 1
+	}
+	room := geom.Size{W: width}
+	want := geom.Size{W: max(minInputWidth, ansi.StringWidth(text)), H: 1}
+	inner := b.Layout(want, room).Inner.W
 	if over := ansi.StringWidth(text) - inner; over > 0 {
 		text = cutLeft(text, over)
 	}
-	lines := []string{text}
 	if centered {
-		lines = []string{"", strings.Repeat(" ", (inner-ansi.StringWidth(text))/2) + text, ""}
+		text = strings.Repeat(" ", (inner-ansi.StringWidth(text))/2) + text
 	}
-	if err != "" {
-		lines = append(lines, t.Minus.Render(err))
-	}
-	return popupBox{b, lines, w, len(lines) + 2}
+	return popupBox{b, []string{text}, want, room}
 }
 
 // lineInput is a line of text being typed, with the cursor at its end.

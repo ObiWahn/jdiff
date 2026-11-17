@@ -518,8 +518,9 @@ func (s *SearchBar) frame() string {
 		}
 		return 0
 	}
-	bar := inputPopup(t, s.width, b, "/"+printable(s.input.text), s.err, false)
+	bar := inputPopup(s.width, b, "/"+printable(s.input.text), s.err, false)
+	size := bar.layout().Outer
 	// Above the status line, the last row.
-	y := max(strings.Count(base, "\n")-bar.h, 0)
-	return bar.at(t, base, max((s.width-bar.w)/2, 0), y, s.width)
+	y := max(strings.Count(base, "\n")-size.H, 0)
+	return bar.at(t, base, max((s.width-size.W)/2, 0), y, s.width)
 }

@@ -324,7 +324,7 @@ func TestMarksPopupArrowsSweep(t *testing.T) {
 			p.Update(tea.WindowSizeMsg{Width: 40, Height: height})
 			pressRoot(p, "\\")
 			what := fmt.Sprintf("jump list, height %d", height)
-			h := p.boxHeight() - 2
+			h := fitRows(n, popupRoom(p.width, p.height))
 			shown := checkShown(t, what, popupRows(p.frame()), h, n, p.cursor, nil, index)
 			keys := append(slices.Repeat([]string{"j"}, n), slices.Repeat([]string{"k"}, n)...)
 			for _, k := range keys {

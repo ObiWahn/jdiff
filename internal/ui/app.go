@@ -364,5 +364,5 @@ func (s *App) frame() string {
 	if s.popup.running {
 		b = b.SetMsg("running git diff…")
 	}
-	return inputPopup(t, s.width, b, printable(s.popup.input.text), s.popup.err, true).over(t, base, s.width)
+	return inputPopup(s.width, b, printable(s.popup.input.text), s.popup.err, true).over(t, base, s.width)
 }

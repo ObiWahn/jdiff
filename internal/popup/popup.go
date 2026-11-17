@@ -9,7 +9,7 @@
 //
 // A message (Frame.Msg) takes the place of the bottom keys. It only draws:
 // the keys it shows are those the caller handles. A frame gives the box a
-// content gets in the room there is (Layout, Fit) and draws it (Render).
+// content gets in the room there is (Layout, Fit) and draws it (Render, View).
 // Draw the result over the screen with the overlay package. A Box is a frame
 // whose keys come from a keymap (internal/keymap): the caller names the
 // actions of each border.
@@ -25,7 +25,9 @@ import (
 
 	"jdiff/internal/keymap"
 	"jdiff/internal/teakeys"
+	"jdiff/internal/termsafe"
 
+	"jdiff/internal/bubble"
 	"jdiff/internal/geom"
 )
 
@@ -42,16 +44,12 @@ const (
 	minDash = 1
 )
 
-// Size is a width and a height: of a box, borders included, or of the area
-// its content is painted in (geom.Size).
-type Size = geom.Size
-
 // Layout is the box a body gets in a room (Frame.Layout, Frame.Fit): Inner is
 // the area its content is painted in, Outer the box, borders included. CutW
 // and CutH say that the content is wider or higher than the room allows: its
 // lines are cut, or it scrolls.
 type Layout struct {
-	Inner, Outer Size
+	Inner, Outer geom.Size
 	CutW, CutH   bool
 }
 
@@ -79,7 +77,9 @@ func DefaultStyles() Styles {
 // border; disabled bindings and those without help are left out. Note is
 // shown before the top keys, for what is no key (a position, 3/10). Msg, when
 // set, shows in place of the bottom keys (a conflict, "saving…"); it is drawn
-// as given, so the caller makes it printable. BlankTop and BlankBottom are
+// printable (termsafe.Text: tabs expanded, hidden characters as ☠), also where
+// its width is measured, so that a text from a file or the OS cannot reach the
+// terminal or shift the border. BlankTop and BlankBottom are
 // empty rows inside the border, above and below the content. BottomMsgRoom
 // is the width the bottom border keeps for a message while none shows, so
 // that a box sized without one (Layout) neither widens nor cuts a message up
@@ -116,8 +116,8 @@ func (f Frame) blankRows(avail, rows int) (top, bottom int) {
 // outerSize returns the size of the box around content of size content:
 // plus the borders, the space beside each and the blank rows, at least as
 // wide as the border texts need (the title, the keys, the message).
-func (f Frame) outerSize(content Size) Size {
-	return Size{max(max(content.W, 0)+frameW, f.textsWidth()), max(content.H, 0) + f.fullFrameH()}
+func (f Frame) outerSize(content geom.Size) geom.Size {
+	return geom.Size{W: max(max(content.W, 0)+frameW, f.textsWidth()), H: max(content.H, 0) + f.fullFrameH()}
 }
 
 // Layout returns the box for content of size want, at most room, a side of
@@ -128,7 +128,7 @@ func (f Frame) outerSize(content Size) Size {
 // height on the side that does not fit, Inner what is left of it, and CutW or
 // CutH say which side. Border texts wider than room are cut, as Render cuts
 // them, and are no cut of the content.
-func (f Frame) Layout(want, room Size) Layout {
+func (f Frame) Layout(want, room geom.Size) Layout {
 	outer := f.outerSize(want)
 	if room.W > 0 {
 		outer.W = max(min(outer.W, room.W), frameW)
@@ -138,7 +138,7 @@ func (f Frame) Layout(want, room Size) Layout {
 	}
 	avail := outer.H - frameH // the rows inside the borders, for content and blank rows
 	return Layout{
-		Inner: Size{f.InnerWidth(outer.W), min(max(want.H, 0), avail)},
+		Inner: geom.Size{W: f.InnerWidth(outer.W), H: min(max(want.H, 0), avail)},
 		Outer: outer,
 		CutW:  room.W > 0 && max(want.W, 0)+frameW > room.W,
 		CutH:  max(want.H, 0) > avail,
@@ -147,8 +147,8 @@ func (f Frame) Layout(want, room Size) Layout {
 
 // Fit returns the box for body, as Layout: its content as wide as the widest
 // line of body and as high as its lines.
-func (f Frame) Fit(body string, room Size) Layout {
-	return f.Layout(Size{lipgloss.Width(body), strings.Count(body, "\n") + 1}, room)
+func (f Frame) Fit(body string, room geom.Size) Layout {
+	return f.Layout(geom.Size{W: lipgloss.Width(body), H: strings.Count(body, "\n") + 1}, room)
 }
 
 // borderRoom returns the room the borders of a box width wide leave their
@@ -185,7 +185,7 @@ func (f Frame) topHints() string {
 // one the bottom keys.
 func (f Frame) bottom() (string, lipgloss.Style) {
 	if f.Msg != "" {
-		return f.Msg, f.Styles.Msg
+		return termsafe.Text(f.Msg), f.Styles.Msg
 	}
 	return Hints(f.Bottom), f.Styles.Hint
 }
@@ -255,8 +255,9 @@ func fitTop(title, hints string, room int) (string, string) {
 // rows cut or padded with empty ones. The blank rows stay when the lines of
 // body leave room for all of them, else all give way. A width too small for
 // the border texts cuts them; the frame is at least frameW wide and as high
-// as its borders. box is what Layout, Fit or the caller's own sums give.
-func (f Frame) Render(body string, box Size) string {
+// as its borders. l is what Layout or Fit gives; the box drawn is l.Outer.
+func (f Frame) Render(body string, l Layout) string {
+	box := l.Outer
 	lines := strings.Split(body, "\n")
 	avail := max(box.H-frameH, 0)
 	top, bottom := f.blankRows(avail, min(len(lines), avail))
@@ -315,17 +316,19 @@ func (f Frame) render(lines []string, width, blankTop, blankBottom int) string {
 	return out.String()
 }
 
-// Box is a popup's frame whose keys come from a keymap: the actions of
-// TopActions at the right of the top border, those of BottomActions at the
-// right of the bottom one, looked up on Page as keymap.Key looks keys up
-// (keymap.RowsOn), as they are in the keymap it has now. The frame's Top and
-// Bottom are shown before them, its Note first, for what is no key (a
-// position, 3/10); its Msg, set by SetMsg, in place of the bottom keys.
-// NewBox and the Set methods make a box; each returns an updated copy.
-type Box struct {
-	Frame
-	Page                      string
+// Config is a Box's title and keys (Common: the page its actions are looked up
+// on, which must have every action named; required), the actions of each border,
+// at least one, and what is not often changed. The zero Config has no styles;
+// DefaultConfig has DefaultStyles. A frame without keys is a Frame.
+type Config struct {
+	bubble.Common
+	// TopActions are the actions whose keys stand at the right of the top
+	// border, BottomActions those at the right of the bottom one.
 	TopActions, BottomActions []string
+	// BlankTop and BlankBottom are empty rows inside the border, above and
+	// below the content.
+	BlankTop, BlankBottom int
+	Styles                Styles
 	// State gives the state of an action whose label shows it (a key that
 	// reads "regex" or "plain"): the row's label of that state; nil: 0.
 	State func(action string) int
@@ -336,20 +339,54 @@ type Box struct {
 	// first key (↵ open), not all its keys (↵/o open); a two-way action stays
 	// one pair (↑↓).
 	FirstKey bool
-	keys     *keymap.Keymap
+	// BottomMsgRoom is the frame's (see Frame).
+	BottomMsgRoom int
 }
 
-// NewBox returns the box titled title, in DefaultStyles, whose actions are
-// looked up on page in km; SetTop names them. A box without keys
-// has no keymap and no page: NewBox(title, nil, "").
-func NewBox(title string, km *keymap.Keymap, page string) Box {
-	return Box{Frame: Frame{Title: title, Styles: DefaultStyles()}, Page: page, keys: km}
+// DefaultConfig returns a Config in DefaultStyles.
+func DefaultConfig() Config { return Config{Styles: DefaultStyles()} }
+
+// Box is a popup's frame whose keys come from a keymap: the actions of
+// TopActions at the right of the top border, those of BottomActions at the
+// right of the bottom one, looked up on its page of the keymap (SetKeys) as
+// keymap.Key looks keys up (KeyMapView.Rows), as they are in the keymap it
+// has now. The frame's Top and Bottom are shown before them, its Note first,
+// for what is no key (a position, 3/10); its Msg, set by SetMsg, in place of
+// the bottom keys. NewBox makes a box, the Set methods return an updated copy.
+// A box has no keys of its own and names at least one action, a close key
+// among them: a popup the user cannot leave is a mistake. A frame without keys
+// is a Frame.
+type Box struct {
+	Frame
+	TopActions, BottomActions []string
+	State                     func(action string) int
+	TwoWay                    []string
+	FirstKey                  bool
+	keys                      keymap.KeyMapView
 }
 
-// SetTop returns b with the keys of actions at the right of the top border.
-func (b Box) SetTop(actions ...string) Box {
-	b.TopActions = slices.Clone(actions)
+// NewBox returns the box of cfg. It panics when it names no action, or when
+// cfg.Keys lacks one of the actions it names (bubble.Need).
+func NewBox(cfg Config) Box {
+	b := Box{
+		Frame: Frame{
+			Title: cfg.Title, Styles: cfg.Styles,
+			BlankTop: cfg.BlankTop, BlankBottom: cfg.BlankBottom, BottomMsgRoom: cfg.BottomMsgRoom,
+		},
+		TopActions: slices.Clone(cfg.TopActions), BottomActions: slices.Clone(cfg.BottomActions),
+		State: cfg.State, TwoWay: slices.Clone(cfg.TwoWay), FirstKey: cfg.FirstKey, keys: cfg.Keys,
+	}
+	b.need(cfg.Keys)
 	return b
+}
+
+// need panics when b names no action, or when v lacks one it names.
+func (b Box) need(v keymap.KeyMapView) {
+	named := slices.Concat(b.TopActions, b.BottomActions)
+	if len(named) == 0 {
+		panic("popup: a Box names no action; it shows at least a close key from its page (a frame without keys is a Frame)")
+	}
+	bubble.Need("popup", v, named...)
 }
 
 // SetNote returns b with note before its top keys, for what is no key (a
@@ -359,8 +396,9 @@ func (b Box) SetNote(note string) Box {
 	return b
 }
 
-// SetMsg returns b with msg in place of the bottom keys, until SetMsg("");
-// msg is drawn as given, so the caller makes it printable.
+// SetMsg returns b with msg in place of the bottom keys, until ClearMsg;
+// msg is drawn printable (termsafe.Text), plain text: not one that carries its
+// own colour sequences.
 func (b Box) SetMsg(msg string) Box {
 	b.Msg = msg
 	return b
@@ -368,15 +406,15 @@ func (b Box) SetMsg(msg string) Box {
 
 // Layout returns the box for content of size want, at most room, as
 // Frame.Layout with the keys of its actions.
-func (b Box) Layout(want, room Size) Layout { return b.frame().Layout(want, room) }
+func (b Box) Layout(want, room geom.Size) Layout { return b.frame().Layout(want, room) }
 
 // Fit returns the box for body, at most room, as Frame.Fit with the keys of
 // its actions.
-func (b Box) Fit(body string, room Size) Layout { return b.frame().Fit(body, room) }
+func (b Box) Fit(body string, room geom.Size) Layout { return b.frame().Fit(body, room) }
 
-// Render draws body in the box, exactly box wide and high, as Frame.Render
-// with the keys of its actions.
-func (b Box) Render(body string, box Size) string { return b.frame().Render(body, box) }
+// Render draws body in the box l (from Layout or Fit), exactly l.Outer wide and
+// high, as Frame.Render with the keys of its actions.
+func (b Box) Render(body string, l Layout) string { return b.frame().Render(body, l) }
 
 // frame returns b's frame with the keys of its actions after its own.
 func (b Box) frame() Frame {
@@ -394,11 +432,11 @@ func (b Box) frame() Frame {
 func (b Box) bindings(actions []string) []key.Binding {
 	var bs []key.Binding
 	for _, a := range actions {
-		rows := b.keys.RowsOn(b.Page, a)
-		bind := teakeys.BindingOn(b.keys, b.Page, a, key.Binding{})
+		rows := b.keys.Rows(a)
+		bind := teakeys.ViewBinding(b.keys, a, key.Binding{})
 		twoWay := b.keys.TwoWay(a) || slices.Contains(b.TwoWay, a)
 		if twoWay {
-			bind, _ = teakeys.TwoWayOn(b.keys, b.Page, a, key.Binding{}, key.Binding{})
+			bind, _ = teakeys.ViewTwoWay(b.keys, a, key.Binding{}, key.Binding{})
 		}
 		if b.FirstKey && !twoWay && len(rows) > 0 && rows[0].Display == "" && len(rows[0].Keys) > 0 {
 			bind.SetHelp(teakeys.Display(rows[0].Keys[0]), bind.Help().Desc)

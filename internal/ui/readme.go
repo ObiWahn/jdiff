@@ -13,7 +13,10 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"jdiff/internal/config"
+	"jdiff/internal/geom"
 	"jdiff/internal/keys"
+	"jdiff/internal/overlay"
+	"jdiff/internal/popup"
 )
 
 // Readme shows the pages of jdiff's documentation, markdown rendered for the
@@ -371,9 +374,11 @@ func (r *Readme) withWebAddress(frame string) string {
 		}
 		x += ansi.StringWidth(s.text)
 	}
-	lines := []string{printable(target)}
-	w := popupWidth(plainBox(""), lines, 0, r.width)
-	return popupBox{plainBox(""), lines, w, minBoxHeight}.at(r.cfg.Theme, frame, max(min(x, r.width-w), 0), y, r.width)
+	text := printable(target)
+	f := popup.Frame{Styles: popupStyles(r.cfg.Theme)} // no keys: it closes when the cursor leaves the link
+	l := f.Layout(geom.Size{W: lipgloss.Width(text), H: 1}, geom.Size{W: r.width})
+	x = max(min(x, r.width-l.Outer.W), 0)
+	return overlay.At(frame, f.Render(text, l), geom.Pos{X: x, Y: y}, geom.Size{W: r.width, H: strings.Count(frame, "\n") + 1})
 }
 
 // drawLine draws l in the styles of its pieces, the selected link in the
