@@ -183,6 +183,6 @@ func (p *MarksPopup) frame() string {
 	for i, mk := range marks {
 		all[i] = fmt.Sprintf(" %s  %s:%d  %s ", mk.Letter, termsafe.Text(mk.Path), mk.Line, termsafe.Text(strings.TrimSpace(mk.Text)))
 	}
-	b := keyBox(p.cfg.Keys, keys.MarksPopup, "marks", "jump", "delete", "close").SetMsg(p.msg)
+	b := keyBox(p.cfg.Keys, keys.MarksPopup, "marks").SetMsg(p.msg)
 	return p.draw(t, base, b, all, "no marks: m and a letter sets one")
 }

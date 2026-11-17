@@ -125,7 +125,7 @@ func popupNav(km *keys.Map, k, page, opener string, open *bool, move func(delta 
 }
 
 // box is the popup's box: its keys are those of the page keys.HelpPopup.
-func (h *Help) box() popup.Box { return keyBox(h.cfg.Keys, keys.HelpPopup, "keys", "close") }
+func (h *Help) box() popup.Box { return keyBox(h.cfg.Keys, keys.HelpPopup, "keys") }
 
 // room is the most the popup may take.
 func (h *Help) room() geom.Size { return popupRoom(h.width, h.height) }

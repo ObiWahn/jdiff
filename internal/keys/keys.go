@@ -8,6 +8,8 @@ package keys
 
 import (
 	_ "embed"
+	"maps"
+	"slices"
 	"strings"
 
 	"jdiff/internal/keymap"
@@ -73,6 +75,35 @@ var Spec = keymap.Spec{
 	TwoWay: twoWay,
 }
 
+// PopupActions are the actions each popup page names in its borders (the
+// keyBox of package ui): a box panics without a row of each on its page, so
+// the built-in file must have them. GitDiffLine and SearchLine name current
+// and history only while there are some.
+var PopupActions = map[string][]string{
+	HelpPopup:     {"close"},
+	MarksPopup:    {"jump", "delete", "close"},
+	SettingsPopup: {"toggle", "keys", "close"},
+	IgnoredHide:   {"add", "edit", "delete", "close"},
+	KeysPopup:     {"set", "add", "builtin", "all_builtin", "close"},
+	Confirm:       {"yes", "no"},
+	KeyCapture:    {"cancel"},
+	InputLine:     {"done", "cancel"},
+	GitDiffLine:   {"done", "current", "cancel"},
+	SearchLine:    {"done", "history", "scope", "regex", "cancel"},
+}
+
+// popupProblems returns the actions of PopupActions that km has no row of on
+// their page, as "page p lacks a, b", in the order of the pages' names.
+func popupProblems(km *keymap.Keymap) []string {
+	var out []string
+	for _, page := range slices.Sorted(maps.Keys(PopupActions)) {
+		if m := km.View(page).Missing(PopupActions[page]...); len(m) > 0 {
+			out = append(out, "page "+page+" lacks "+strings.Join(m, ", "))
+		}
+	}
+	return out
+}
+
 // Map is a keymap read with Spec, whose words show the keys as Shown does.
 type Map struct{ *keymap.Keymap }
 
@@ -91,12 +122,16 @@ func Parse(text string) (*Map, error) {
 	return &Map{km}, nil
 }
 
-// builtin is BuiltinText, read. It is part of the program, so that failing to
-// read it is a bug, which TestKeybindingsFile finds.
+// builtin is BuiltinText, read, with the actions the popups name. It is part of
+// the program, so that failing to read it or a missing action is a bug, which
+// TestKeybindingsFile and TestPopupActions find.
 var builtin = func() *Map {
 	km, err := Parse(BuiltinText)
 	if err != nil {
 		panic(err)
+	}
+	if p := popupProblems(km.Keymap); len(p) > 0 {
+		panic("keybindings.toml: " + strings.Join(p, "; "))
 	}
 	return km
 }()

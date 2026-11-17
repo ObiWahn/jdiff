@@ -158,3 +158,31 @@ func TestSpelling(t *testing.T) {
 		}
 	}
 }
+
+// The popups name actions in their borders: the built-in file has a row of
+// each on its page, with the word the border shows, and the check at startup
+// finds a page without one.
+func TestPopupActions(t *testing.T) {
+	km := Builtin()
+	for page, actions := range PopupActions {
+		for _, a := range actions {
+			if rows := km.View(page).Rows(a); len(rows) == 0 || len(rows[0].Label) == 0 {
+				t.Errorf("page %s, action %s: no row, or no label for the border: %+v", page, a, rows)
+			}
+		}
+	}
+	if p := popupProblems(km.Keymap); len(p) != 0 {
+		t.Errorf("the built-in keys: %q", p)
+	}
+	row := "    { action = \"jump\", keys = [\"enter\"], label = [\"jump\"], help = \"jump to the mark\" },\n"
+	if strings.Count(BuiltinText, row) != 1 {
+		t.Fatalf("the row of jump in marks_popup is not as the test expects")
+	}
+	broken, err := Parse(strings.Replace(BuiltinText, row, "", 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := popupProblems(broken.Keymap); !slices.Equal(got, []string{"page marks_popup lacks jump"}) {
+		t.Errorf("without jump: %q", got)
+	}
+}

@@ -300,9 +300,12 @@ type popupBox struct {
 
 // keyBox returns the box titled title with the keys of actions on page at
 // the right of its top border, as the rows of km give them: the first table
-// of the page that has an action decides, a two-way action shows once, an
-// action without a row is left out.
+// of the page that has an action decides, a two-way action shows once. The
+// actions are those of keys.PopupActions unless the caller names fewer.
 func keyBox(km *keys.Map, page, title string, actions ...string) popup.Box {
+	if len(actions) == 0 {
+		actions = keys.PopupActions[page]
+	}
 	return popup.NewBox(popup.Config{Common: bubble.Common{Title: title, Keys: km.Keymap.View(page)}, TopActions: actions})
 }
 

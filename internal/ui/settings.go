@@ -619,14 +619,14 @@ func (p *SettingsPopup) frame() string {
 		all[i] = fmt.Sprintf(" %-*s %-*s  %s ", stateW, states[i], keyW, optionKey(p.cfg.Keys, o), o.what)
 	}
 	km := p.cfg.Keys
-	view := p.draw(t, base, keyBox(km, keys.SettingsPopup, "settings", "toggle", "keys", "close").SetMsg(p.msg), all, "")
+	view := p.draw(t, base, keyBox(km, keys.SettingsPopup, "settings").SetMsg(p.msg), all, "")
 	name := strings.ReplaceAll(p.options[p.cursor].action, "_", " ")
 	if p.hide.open {
 		items := make([]string, len(p.cfg.IgnoredHide))
 		for i, expr := range p.cfg.IgnoredHide {
 			items[i] = " " + termsafe.Text(expr) + " "
 		}
-		b := keyBox(km, keys.IgnoredHide, "ignored_hide", "add", "edit", "delete", "close").SetMsg(p.hide.msg)
+		b := keyBox(km, keys.IgnoredHide, "ignored_hide").SetMsg(p.hide.msg)
 		view, name = p.hide.draw(t, view, b, items, "none: ignored files all show; a adds a pattern"), "ignored_hide pattern"
 	}
 	if p.keymap.open {
@@ -635,7 +635,7 @@ func (p *SettingsPopup) frame() string {
 	if p.input == nil {
 		return view
 	}
-	b := keyBox(km, keys.InputLine, name, "done", "cancel")
+	b := keyBox(km, keys.InputLine, name)
 	return inputPopup(p.width, b, termsafe.Text(p.input.text), p.inputErr, true).over(t, view, p.width)
 }
 
@@ -648,11 +648,11 @@ var changedMark = key.NewBinding(key.WithKeys("*"), key.WithHelp("*", "changed")
 // while it takes them.
 func (p *SettingsPopup) keymapFrame(view string) string {
 	t, km := p.cfg.Theme, p.cfg.Keys
-	b := keyBox(km, keys.KeysPopup, "keybindings", "set", "add", "builtin", "all_builtin", "close").SetMsg(p.keymap.msg)
+	b := keyBox(km, keys.KeysPopup, "keybindings").SetMsg(p.keymap.msg)
 	b.Bottom = []key.Binding{changedMark}
 	view = p.keymap.draw(t, view, b, keymapItems(p.cfg.Keys, keyLines(p.cfg.Keys)), "")
 	if p.keymap.reset {
-		return p.keymapAsk(view, keyBox(km, keys.Confirm, "built-in keys", "yes", "no"),
+		return p.keymapAsk(view, keyBox(km, keys.Confirm, "built-in keys"),
 			"move "+keys.FileName+" to "+keys.FileName+".bak and use the built-in keys?")
 	}
 	c := p.keymap.capture
@@ -663,7 +663,7 @@ func (p *SettingsPopup) keymapFrame(view string) string {
 	if c.want > 1 {
 		ask = fmt.Sprintf("press key %d of %d, in the order of the help", len(c.pressed)+1, c.want)
 	}
-	capture := keyBox(km, keys.KeyCapture, c.line.row.Action+" in "+c.line.page, "cancel").SetNote(ask)
+	capture := keyBox(km, keys.KeyCapture, c.line.row.Action+" in "+c.line.page).SetNote(ask)
 	return inputPopup(p.width, capture, strings.Join(keys.Shown(c.pressed), " "), "", true).over(t, view, p.width)
 }
 
