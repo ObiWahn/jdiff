@@ -7,15 +7,16 @@ import (
 	"strconv"
 	"strings"
 
-	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"jdiff/internal/bubble"
 	"jdiff/internal/config"
 	"jdiff/internal/geom"
+	"jdiff/internal/keyedit"
 	"jdiff/internal/keymap"
 	"jdiff/internal/keys"
-	"jdiff/internal/popup"
+	"jdiff/internal/overlay"
 	"jdiff/internal/termsafe"
 )
 
@@ -172,11 +173,12 @@ type SettingsPopup struct {
 	options []settingOption // of cfg.Keys, again after keymap changed them
 	open    bool
 	listPopup
-	msg      string     // a problem saving the toggles
-	input    *lineInput // while it asks for the number of the option, or a pattern of hide
-	inputErr string     // why the number or pattern typed is none
-	hide     hidePopup
-	keymap   keymapPopup
+	msg        string     // a problem saving the toggles
+	input      *lineInput // while it asks for the number of the option, or a pattern of hide
+	inputErr   string     // why the number or pattern typed is none
+	hide       hidePopup
+	dialog     keyedit.Model // the keys dialog, made when it opens
+	keymapOpen bool
 }
 
 // hidePopup is the list of the patterns of ignored_hide over the settings
@@ -189,32 +191,6 @@ type hidePopup struct {
 	listPopup
 	edit int    // the pattern the line edits; len of the patterns for a new one
 	msg  string // a problem saving them
-}
-
-// keymapPopup lists the rows of keybindings.toml with keys, page by page, over
-// the settings popup, which K or enter on its line opens: enter takes the keys
-// pressed next as the keys of the selected row, two for an action that goes
-// two ways, a adds one to them, d or del gives its action on the page the
-// built-in keys again. Each change is saved in the user's keybindings.toml
-// and applies at once, unless the file would have a problem, as a key with
-// two actions on one page: then it says so and nothing changes. D, after y
-// to its question, moves the file to keybindings.toml.bak: all keys are the
-// built-in ones.
-type keymapPopup struct {
-	open bool
-	listPopup
-	capture *keyCapture // while it takes the keys pressed
-	reset   bool        // while it asks whether to move the file away
-	msg     string      // why a change was not taken, or that the file was moved
-}
-
-// keyCapture is a change of the keys of line being pressed: want keys, in
-// place of its keys or, with add, after them.
-type keyCapture struct {
-	line    keyLine
-	add     bool
-	want    int
-	pressed []string
 }
 
 // keyLine is a line of the keymap popup: a row of a page, its index among the
@@ -274,10 +250,11 @@ func (p *SettingsPopup) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		p.width, p.height = msg.Width, msg.Height
 		p.hide.width, p.hide.height = msg.Width, msg.Height
-		p.keymap.width, p.keymap.height = msg.Width, msg.Height
 		p.move(0)
 		p.moveHide(0)
-		p.moveKeymap(0)
+		if p.keymapOpen {
+			p.dialog = p.dialog.SetSize(popupRoom(p.width, p.height))
+		}
 	case askSettingsMsg:
 		p.open, p.cursor, p.top, p.msg = true, 0, 0, ""
 		return p, nil
@@ -292,12 +269,8 @@ func (p *SettingsPopup) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return p, p.editNumber(msg)
 		case p.hide.open:
 			return p, p.hideKey(msg.String())
-		case p.keymap.capture != nil:
-			return p, p.captureKey(msg.String())
-		case p.keymap.reset:
-			return p, p.resetKey(msg.String())
-		case p.keymap.open:
-			return p, p.keymapKey(msg.String())
+		case p.keymapOpen:
+			return p, p.dialogKey(msg)
 		case p.open:
 			return p, p.key(msg.String())
 		}
@@ -345,7 +318,7 @@ func (p *SettingsPopup) flip(o settingOption) tea.Cmd {
 		return nil
 	}
 	if o.keymap {
-		p.keymap.open, p.keymap.cursor, p.keymap.top, p.keymap.msg = true, 0, 0, ""
+		p.keymapOpen, p.dialog = true, p.newDialog()
 		return nil
 	}
 	if o.ask != nil {
@@ -472,114 +445,6 @@ func optionKey(km *keys.Map, o settingOption) string {
 	return keys.Spelling(o.key)
 }
 
-func (p *SettingsPopup) moveKeymap(delta int) { p.keymap.moveIn(delta, len(keyLines(p.cfg.Keys))) }
-
-// keymapKey handles k in the list of the keys: esc, q and the key of the
-// settings go back to them.
-func (p *SettingsPopup) keymapKey(k string) tea.Cmd {
-	if cmd, ok := popupNav(p.cfg.Keys, k, keys.KeysPopup, "settings", &p.keymap.open, p.moveKeymap); ok {
-		return cmd
-	}
-	l := keyLines(p.cfg.Keys)[p.keymap.cursor]
-	twoWay := p.cfg.Keys.TwoWay(l.row.Action)
-	switch p.cfg.Keys.Key(keys.KeysPopup, k).Action {
-	case "set":
-		p.keymap.capture, p.keymap.msg = &keyCapture{line: l, want: 1 + btoi(twoWay)}, ""
-	case "add":
-		if twoWay {
-			p.keymap.msg = l.row.Action + " takes two keys, one each way: enter sets them"
-			return nil
-		}
-		p.keymap.capture, p.keymap.msg = &keyCapture{line: l, add: true, want: 1}, ""
-	case "builtin":
-		if !l.changed {
-			p.keymap.msg = l.row.Action + " in " + l.page + " has the built-in keys"
-			return nil
-		}
-		return p.setKeys(l.page, l.row.Action, nil)
-	case "all_builtin":
-		if !p.cfg.HasUserKeys() {
-			p.keymap.msg = "no " + keys.FileName + ": the keys are the built-in ones"
-			return nil
-		}
-		p.keymap.reset, p.keymap.msg = true, ""
-	}
-	return nil
-}
-
-// resetKey answers the question of D: y moves keybindings.toml away, n and
-// esc keep it; other keys wait for an answer.
-func (p *SettingsPopup) resetKey(k string) tea.Cmd {
-	switch p.cfg.Keys.Key(keys.Confirm, k).Action {
-	case "quit":
-		return tea.Quit
-	case "no":
-		p.keymap.reset = false
-	case "yes":
-		p.keymap.reset = false
-		if err := p.cfg.ResetKeys(); err != nil {
-			p.keymap.msg = firstLine(err)
-			return nil
-		}
-		p.keymap.msg, p.options = keys.FileName+" is now "+keys.FileName+".bak: the built-in keys apply", settingOptions(p.cfg.Keys)
-		p.moveKeymap(0)
-		return keysChanged
-	}
-	return nil
-}
-
-// captureKey takes k as the next key of the capture, esc cancels it. With all
-// keys pressed, the row of the capture takes them, unless one stands twice in
-// the rows of its action.
-func (p *SettingsPopup) captureKey(k string) tea.Cmd {
-	c := p.keymap.capture
-	if p.cfg.Keys.Key(keys.KeyCapture, k).Action == "cancel" {
-		p.keymap.capture = nil
-		return nil
-	}
-	name := k
-	if strings.HasSuffix(c.line.row.Keys[0], "<letter>") {
-		name += "<letter>"
-	}
-	c.pressed = append(c.pressed, name)
-	if len(c.pressed) < c.want {
-		return nil
-	}
-	p.keymap.capture = nil
-	var rows [][]string
-	for _, r := range rowsOf(p.cfg.Keys.Rows(c.line.page), c.line.row.Action) {
-		rows = append(rows, r.Keys)
-	}
-	if c.add {
-		rows[c.line.index] = append(slices.Clone(rows[c.line.index]), c.pressed...)
-	} else {
-		rows[c.line.index] = c.pressed
-	}
-	var seen []string
-	for _, ks := range rows {
-		for _, name := range ks {
-			if slices.Contains(seen, name) {
-				p.keymap.msg = name + " stands twice in the keys of " + c.line.row.Action
-				return nil
-			}
-			seen = append(seen, name)
-		}
-	}
-	return p.setKeys(c.line.page, c.line.row.Action, rows)
-}
-
-// setKeys saves rows as the keys of action on page, which apply at once, and
-// returns the command that tells the popups, or says why not.
-func (p *SettingsPopup) setKeys(page, action string, rows [][]string) tea.Cmd {
-	if err := p.cfg.SetKeys(page, action, rows); err != nil {
-		p.keymap.msg = firstLine(err)
-		return nil
-	}
-	p.keymap.msg, p.options = "", settingOptions(p.cfg.Keys)
-	p.moveKeymap(0)
-	return keysChanged
-}
-
 func btoi(b bool) int {
 	if b {
 		return 1
@@ -630,8 +495,8 @@ func (p *SettingsPopup) frame() string {
 		b := keyBox(km, keys.IgnoredHide, "ignored_hide").SetMsg(p.hide.msg)
 		view, name = p.hide.draw(t, view, b, items, "none: ignored files all show; a adds a pattern"), "ignored_hide pattern"
 	}
-	if p.keymap.open {
-		view = p.keymapFrame(view)
+	if p.keymapOpen {
+		view = overlay.Center(view, p.dialog.View(), geom.Size{W: p.width, H: strings.Count(view, "\n") + 1})
 	}
 	if p.input == nil {
 		return view
@@ -640,56 +505,50 @@ func (p *SettingsPopup) frame() string {
 	return inputPopup(p.width, b, termsafe.Text(p.input.text), p.inputErr, true).over(t, view, p.width)
 }
 
-// changedMark explains the * of the rows a user's file changes, in the
-// bottom border of the list of the keys: a mark, no key; a message takes
-// its place.
-var changedMark = key.NewBinding(key.WithKeys("*"), key.WithHelp("*", "changed"))
-
-// keymapFrame draws the list of the keys over view, and the keys pressed
-// while it takes them.
-func (p *SettingsPopup) keymapFrame(view string) string {
-	t, km := p.cfg.Theme, p.cfg.Keys
-	b := keyBox(km, keys.KeysPopup, "keybindings").SetMsg(p.keymap.msg)
-	b.Bottom = []key.Binding{changedMark}
-	view = p.keymap.draw(t, view, b, keymapItems(p.cfg.Keys, keyLines(p.cfg.Keys)), "")
-	if p.keymap.reset {
-		return p.keymapAsk(view, keyBox(km, keys.Confirm, "built-in keys"),
-			"move "+keys.FileName+" to "+keys.FileName+".bak and use the built-in keys?")
-	}
-	c := p.keymap.capture
-	if c == nil {
-		return view
-	}
-	ask := "press the key"
-	if c.want > 1 {
-		ask = fmt.Sprintf("press key %d of %d, in the order of the help", len(c.pressed)+1, c.want)
-	}
-	capture := keyBox(km, keys.KeyCapture, c.line.row.Action+" in "+c.line.page).SetNote(ask)
-	return inputPopup(p.width, capture, strings.Join(keys.Shown(c.pressed), " "), "", true).over(t, view, p.width)
-}
-
-// keymapAsk draws over view what the list of the keys asks for: line in a
-// popup in box b, as wide as they need, up to the screen.
-func (p *SettingsPopup) keymapAsk(view string, b popup.Box, line string) string {
-	lines := []string{" " + line + " "}
-	return popupBox{b, lines, geom.Size{W: wantWidth(lines, 0), H: len(lines)}, geom.Size{W: p.width}}.over(p.cfg.Theme, view, p.width)
-}
-
-// keymapItems returns the items of the list of the keys of km for lines: a *
-// for a changed row, its page, its keys and its help.
-func keymapItems(km *keys.Map, lines []keyLine) []string {
-	pageW, keysW := 0, 0
-	for _, l := range lines {
-		pageW = max(pageW, ansi.StringWidth(l.page))
-		keysW = max(keysW, ansi.StringWidth(strings.Join(keys.Shown(l.row.Keys), " ")))
-	}
-	items := make([]string, len(lines))
-	for i, l := range lines {
-		mark := " "
-		if l.changed {
-			mark = "*"
+// newDialog returns the keys dialog on the keys that apply now: it saves and
+// resets through the configuration, which writes the user's file.
+func (p *SettingsPopup) newDialog() keyedit.Model {
+	applied := func(err error) (*keymap.Keymap, error) {
+		if err != nil {
+			return nil, err
 		}
-		items[i] = fmt.Sprintf(" %s %-*s  %-*s  %s ", mark, pageW, l.page, keysW, strings.Join(keys.Shown(l.row.Keys), " "), km.Text(l.row.Help))
+		return p.cfg.Keys.Keymap, nil
 	}
-	return items
+	return keyedit.New(keyedit.Config{
+		Common:  bubble.Common{Title: "keybindings", Keys: p.cfg.Keys.View(keys.KeysPopup)},
+		File:    keys.FileName,
+		Builtin: keys.Builtin().Keymap,
+		Save: func(page, action string, rows [][]string) (*keymap.Keymap, error) {
+			return applied(p.cfg.SetKeys(page, action, rows))
+		},
+		Reset:  func() (*keymap.Keymap, error) { return applied(p.cfg.ResetKeys()) },
+		Styles: popupStyles(p.cfg.Theme),
+	}, p.cfg.Keys.Keymap).SetSize(popupRoom(p.width, p.height))
+}
+
+// dialogKey handles a key of the keys dialog: ctrl+c quits and the key of the
+// settings goes back to them, unless the dialog takes keys or asks; the dialog
+// handles the rest, and tells the popups when the keys changed.
+func (p *SettingsPopup) dialogKey(msg tea.KeyPressMsg) tea.Cmd {
+	k := msg.String()
+	if !p.dialog.Capturing() {
+		switch {
+		case p.cfg.Keys.Key(keys.KeysPopup, k).Action == "quit":
+			return tea.Quit
+		case !p.dialog.Asking() && isAction(p.cfg.Keys, k, "settings"):
+			p.keymapOpen = false
+			return nil
+		}
+	}
+	var result keyedit.Result
+	p.dialog, result = p.dialog.Update(msg)
+	switch result {
+	case keyedit.Changed:
+		p.options = settingOptions(p.cfg.Keys)
+		p.dialog = p.dialog.SetKeys(p.cfg.Keys.View(keys.KeysPopup))
+		return keysChanged
+	case keyedit.Closed:
+		p.keymapOpen = false
+	}
+	return nil
 }

@@ -160,14 +160,10 @@ keys_popup = [
     { action = "add", keys = ["a"], label = ["add"], help = "add the key pressed next to the row" },
     { action = "builtin", keys = ["d", "delete"], label = ["built-in"], help = "give the row its built-in keys" },
     { action = "all_builtin", keys = ["D"], label = ["all built-in"], help = "give all rows their built-in keys, the file kept as .bak" },
-]
-key_capture = [
-    { action = "cancel", keys = ["esc"], label = ["cancel"], help = "cancel; every other key is taken" },
-]
-confirm = [
-    { action = "yes", keys = ["y"], label = ["yes"], help = "yes" },
-    { action = "no", keys = ["n", "esc"], label = ["no"], help = "no" },
-    { action = "quit", keys = ["ctrl+c"], help = "quit" },
+    { action = "yes", keys = ["y"], label = ["yes"], help = "answer the question of all_builtin with yes: the file is moved away" },
+    { action = "no", keys = ["n", "esc"], label = ["no"], help = "answer the question with no" },
+    { action = "capture_cancel", keys = ["esc"], label = ["cancel"], help = "cancel; every other key is taken" },
+    { action = "page", keys = ["pgdown", "pgup"], help = "page down, up" },
 ]
 input_line = [
     { action = "done", keys = ["enter"], label = ["set"], help = "take what is typed" },

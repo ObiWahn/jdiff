@@ -452,8 +452,8 @@ func TestSettingsIgnoredHideSweep(t *testing.T) {
 }
 
 // openKeymap returns the settings popup over a diff, width × height, with the
-// list of the keys open, and the configuration directory, in which
-// keybindings.toml holds text.
+// keys dialog open, and the configuration directory, in which keybindings.toml
+// holds text.
 func openKeymap(t *testing.T, width, height int, text string) (*SettingsPopup, string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -469,14 +469,14 @@ func openKeymap(t *testing.T, width, height int, text string) (*SettingsPopup, s
 	s := WithSettings(cfg, NewFileDiff(cfg, "old", "new", numbered("x", 10), numbered("y", 10)))
 	s.Update(tea.WindowSizeMsg{Width: width, Height: height})
 	pressRoot(s, "o", "K")
-	if !s.keymap.open {
+	if !s.keymapOpen {
 		t.Fatal("K in the settings: the keys did not open")
 	}
 	return s, dir
 }
 
-// keymapTo moves the cursor of the list of the keys to the row of action on
-// page with key.
+// keymapTo moves the cursor of the keys dialog to the row of action on page
+// with key: the dialog opens again, on the first row, and j goes down.
 func keymapTo(t *testing.T, s *SettingsPopup, page, action, key string) {
 	t.Helper()
 	i := slices.IndexFunc(keyLines(s.cfg.Keys), func(l keyLine) bool {
@@ -485,8 +485,8 @@ func keymapTo(t *testing.T, s *SettingsPopup, page, action, key string) {
 	if i < 0 {
 		t.Fatalf("no row of %s with %s in %s", action, key, page)
 	}
-	s.keymap.cursor = i
-	s.moveKeymap(0)
+	s.dialog = s.newDialog()
+	pressRoot(s, slices.Repeat([]string{"j"}, i)...)
 }
 
 func TestSettingsKeymap(t *testing.T) {
@@ -501,60 +501,57 @@ func TestSettingsKeymap(t *testing.T) {
 		}
 		return string(data)
 	}
-	view := func() string { return ansi.Strip(s.frame()) }
+	view := func() string { return ansi.Strip(s.frame()) } // a message shows in the bottom border
 	if v := view(); !strings.Contains(v, "keybindings") || !strings.Contains(v, "* diff_view") {
 		t.Errorf("the list does not show, or not fold as changed:\n%s", v)
 	}
 
 	keymapTo(t, s, "diff_view", "pane", "tab")
 	pressRoot(s, "enter")
-	if s.keymap.capture == nil || !strings.Contains(view(), "pane in diff_view") {
+	if !s.dialog.Capturing() || !strings.Contains(view(), "pane in diff_view") {
 		t.Fatalf("enter: no capture:\n%s", view())
 	}
 	pressRoot(s, "x")
-	if s.keymap.capture != nil || cfg.Keys.Key(keys.DiffView, "x").Action != "pane" || cfg.Keys.Key(keys.DiffView, "tab").Action != "" {
-		t.Errorf("x: capture %v, x %+v, tab %+v", s.keymap.capture, cfg.Keys.Key(keys.DiffView, "x"), cfg.Keys.Key(keys.DiffView, "tab"))
+	if s.dialog.Capturing() || cfg.Keys.Key(keys.DiffView, "x").Action != "pane" || cfg.Keys.Key(keys.DiffView, "tab").Action != "" {
+		t.Errorf("x: capture %v, x %+v, tab %+v", s.dialog.Capturing(), cfg.Keys.Key(keys.DiffView, "x"), cfg.Keys.Key(keys.DiffView, "tab"))
 	}
 	if want := mine + "diff_view = [\n"; strings.HasPrefix(saved(), want) || !strings.HasPrefix(saved(), "# mine\ndiff_view = [\n    { action = \"fold\",   # z\n      keys = [\"z\"] },\n    { action = \"pane\", keys = [\"x\"] },\n]\n") {
 		t.Errorf("x not saved, or the file not kept:\n%s", saved())
 	}
 
 	pressRoot(s, "enter", "j") // j moves
-	if !strings.Contains(s.keymap.msg, "key j has two actions in diff_view: move, pane") || cfg.Keys.Key(keys.DiffView, "x").Action != "pane" {
-		t.Errorf("a conflict: msg %q, x %+v", s.keymap.msg, cfg.Keys.Key(keys.DiffView, "x"))
-	}
-	if !strings.Contains(view(), "key j has two actions") {
-		t.Errorf("the conflict does not show:\n%s", view())
+	if !strings.Contains(view(), "key j has two actions in diff_view: move, pane") || cfg.Keys.Key(keys.DiffView, "x").Action != "pane" {
+		t.Errorf("a conflict: x %+v, not shown:\n%s", cfg.Keys.Key(keys.DiffView, "x"), view())
 	}
 	pressRoot(s, "a", "y")
-	if r := rowsOf(cfg.Keys.Rows("diff_view"), "pane"); len(r) != 1 || !slices.Equal(r[0].Keys, []string{"x", "y"}) || s.keymap.msg != "" {
-		t.Errorf("a y: %+v, msg %q", r, s.keymap.msg)
+	if r := rowsOf(cfg.Keys.Rows("diff_view"), "pane"); len(r) != 1 || !slices.Equal(r[0].Keys, []string{"x", "y"}) || strings.Contains(view(), "has two actions") {
+		t.Errorf("a y: %+v:\n%s", r, view())
 	}
 	pressRoot(s, "a", "x")
-	if !strings.Contains(s.keymap.msg, "x stands twice") {
-		t.Errorf("a x: msg %q", s.keymap.msg)
+	if !strings.Contains(view(), "x stands twice") {
+		t.Errorf("a x: not told that x stands twice:\n%s", view())
 	}
 	pressRoot(s, "enter", "esc")
-	if s.keymap.capture != nil || !s.keymap.open || cfg.Keys.Key(keys.DiffView, "x").Action != "pane" {
-		t.Errorf("esc: capture %v, open %v; want it cancelled, nothing changed", s.keymap.capture, s.keymap.open)
+	if s.dialog.Capturing() || !s.keymapOpen || cfg.Keys.Key(keys.DiffView, "x").Action != "pane" {
+		t.Errorf("esc: capture %v, open %v; want it cancelled, nothing changed", s.dialog.Capturing(), s.keymapOpen)
 	}
 
 	// Two ways: two keys, in the order of the row.
 	keymapTo(t, s, "diff_view", "change", "]")
 	pressRoot(s, "enter", "f9")
-	if v := view(); s.keymap.capture == nil || !strings.Contains(v, "key 2 of 2") || !strings.Contains(v, " F9█ ") {
+	if v := view(); !s.dialog.Capturing() || !strings.Contains(v, "key 2 of 2") || !strings.Contains(v, "f9█") {
 		t.Fatalf("f9: want the second key asked for:\n%s", v)
 	}
 	pressRoot(s, "ctrl+g")
 	if r := rowsOf(cfg.Keys.Rows("diff_view"), "change"); len(r) != 1 || !slices.Equal(r[0].Keys, []string{"f9", "ctrl+g"}) {
-		t.Errorf("f9 ctrl+g: %+v, msg %q", r, s.keymap.msg)
+		t.Errorf("f9 ctrl+g: %+v:\n%s", r, view())
 	}
 	if !strings.Contains(saved(), `{ action = "change", keys = ["f9", "ctrl+g"] }`) {
 		t.Errorf("not saved as Bubble Tea names the keys:\n%s", saved())
 	}
 	pressRoot(s, "a")
-	if !strings.Contains(s.keymap.msg, "change takes two keys") || s.keymap.capture != nil {
-		t.Errorf("a on two ways: msg %q", s.keymap.msg)
+	if !strings.Contains(view(), "change takes two keys") || s.dialog.Capturing() {
+		t.Errorf("a on two ways: capture %v:\n%s", s.dialog.Capturing(), view())
 	}
 
 	keymapTo(t, s, "diff_view", "set_mark", "m<letter>")
@@ -570,8 +567,8 @@ func TestSettingsKeymap(t *testing.T) {
 		t.Errorf("d: tab %+v:\n%s", cfg.Keys.Key(keys.DiffView, "tab"), saved())
 	}
 	pressRoot(s, "delete")
-	if !strings.Contains(s.keymap.msg, "has the built-in keys") {
-		t.Errorf("del on a built-in row: msg %q", s.keymap.msg)
+	if !strings.Contains(view(), "has the built-in keys") {
+		t.Errorf("del on a built-in row: not told:\n%s", view())
 	}
 
 	// The keys apply at once: on the page, in the settings and in the help.
@@ -581,8 +578,8 @@ func TestSettingsKeymap(t *testing.T) {
 		t.Errorf("Z: not marked as changed:\n%s", v)
 	}
 	pressRoot(s, "esc")
-	if s.keymap.open || !s.open {
-		t.Fatalf("esc: keys open %v, settings open %v; want back in the settings", s.keymap.open, s.open)
+	if s.keymapOpen || !s.open {
+		t.Fatalf("esc: keys open %v, settings open %v; want back in the settings", s.keymapOpen, s.open)
 	}
 	if v := view(); !strings.Contains(v, "Z       wrap long lines") || !strings.Contains(v, "[4]   K       the keys") {
 		t.Errorf("the settings do not show Z, or not 4 rows changed:\n%s", v)
@@ -610,12 +607,12 @@ func TestSettingsKeymapReset(t *testing.T) {
 	path := filepath.Join(dir, keys.FileName)
 	for _, no := range []string{"n", "esc"} {
 		pressRoot(s, "D")
-		if v := ansi.Strip(s.frame()); !s.keymap.reset || !strings.Contains(v, "keybindings.toml.bak and use the built-in keys?") {
+		if v := ansi.Strip(s.frame()); !s.dialog.Asking() || !strings.Contains(v, "keybindings.toml.bak and use the built-in keys?") {
 			t.Fatalf("D: no question:\n%s", v)
 		}
 		pressRoot(s, "j", no) // j is no answer
-		if s.keymap.reset || !cfg.HasUserKeys() || cfg.Keys.Row("wrap").Keys[0] != "Z" || s.keymap.cursor != 0 {
-			t.Errorf("D j %s: asking %v, file %v, wrap %q, cursor %d; want it kept", no, s.keymap.reset, cfg.HasUserKeys(), cfg.Keys.Row("wrap").Keys, s.keymap.cursor)
+		if s.dialog.Asking() || !cfg.HasUserKeys() || cfg.Keys.Row("wrap").Keys[0] != "Z" {
+			t.Errorf("D j %s: asking %v, file %v, wrap %q; want it kept", no, s.dialog.Asking(), cfg.HasUserKeys(), cfg.Keys.Row("wrap").Keys)
 		}
 	}
 	pressRoot(s, "D", "y")
@@ -623,15 +620,15 @@ func TestSettingsKeymapReset(t *testing.T) {
 	if err != nil || string(bak) != mine || cfg.HasUserKeys() {
 		t.Errorf("D y: .bak %q, %v, file there %v", bak, err, cfg.HasUserKeys())
 	}
-	if cfg.Keys != keys.Builtin() || !strings.Contains(s.keymap.msg, "keybindings.toml is now keybindings.toml.bak") {
-		t.Errorf("D y: built-in keys %v, msg %q", cfg.Keys == keys.Builtin(), s.keymap.msg)
+	if cfg.Keys != keys.Builtin() {
+		t.Errorf("D y: the built-in keys do not apply")
 	}
-	if v := ansi.Strip(s.frame()); strings.Contains(v, "│  * ") || !strings.Contains(v, " keybindings.toml is now keybindings.toml.bak: the built-in keys apply ─╯") {
+	if v := ansi.Strip(s.frame()); strings.Contains(v, "* everywhere") || !strings.Contains(v, " keybindings.toml is now keybindings.toml.bak: the built-in keys apply ─╯") {
 		t.Errorf("D y: a row still marked changed, or no message in the bottom border:\n%s", v)
 	}
 	pressRoot(s, "D")
-	if s.keymap.reset || !strings.Contains(s.keymap.msg, "no keybindings.toml") {
-		t.Errorf("D without a file: asking %v, msg %q", s.keymap.reset, s.keymap.msg)
+	if v := ansi.Strip(s.frame()); s.dialog.Asking() || !strings.Contains(v, "all keys are the built-in ones") {
+		t.Errorf("D without changes: asking %v:\n%s", s.dialog.Asking(), v)
 	}
 	pressRoot(s, "esc", "esc", "w")
 	if !cfg.Settings.Wrap {
@@ -639,8 +636,8 @@ func TestSettingsKeymapReset(t *testing.T) {
 	}
 }
 
-// The list of the keys scrolls as the other lists; its lines are found by
-// their start, which a narrow terminal leaves, cut: the page and the keys.
+// The keys dialog fits the terminal, also a narrow one, and keeps its cursor in
+// view while it scrolls; how it scrolls is tested with the package keyedit.
 func TestSettingsKeymapSweep(t *testing.T) {
 	t.Parallel() // a sweep: its own config and views, nothing shared
 	n := len(keyLines(keys.Builtin()))
@@ -657,22 +654,8 @@ func TestSettingsKeymapSweep(t *testing.T) {
 		t.Run(fmt.Sprint("height ", height), func(t *testing.T) {
 			t.Parallel()
 			s, _ := openKeymap(t, 40, height, "")
-			items := keymapItems(s.cfg.Keys, keyLines(s.cfg.Keys))
-			index := func(r string) int {
-				r, found := strings.TrimSuffix(r, "…"), -1
-				for i, item := range items {
-					if strings.HasPrefix(item, r) {
-						if found >= 0 {
-							return -1 // two lines start alike
-						}
-						found = i
-					}
-				}
-				return found
-			}
 			what := fmt.Sprintf("keys, height %d", height)
-			h := fitRows(n, popupRoom(0, height))
-			check := func(k string, shown []int) []int {
+			check := func(k string) {
 				t.Helper()
 				view := s.frame()
 				if got := len(strings.Split(view, "\n")); got > height {
@@ -681,12 +664,14 @@ func TestSettingsKeymapSweep(t *testing.T) {
 				if line := rawText(view, 40); line != "" {
 					t.Fatalf("%s, %s: line too wide: %q", what, k, line)
 				}
-				return checkShown(t, what+", "+k, popupRows(view), h, n, s.keymap.cursor, shown, index)
+				if !strings.Contains(ansi.Strip(view), "▶") {
+					t.Fatalf("%s, %s: the cursor is not in view:\n%s", what, k, ansi.Strip(view))
+				}
 			}
-			shown := check("", nil)
+			check("")
 			for _, k := range append(slices.Repeat([]string{"j"}, n), slices.Repeat([]string{"k"}, n)...) {
 				pressRoot(s, k)
-				shown = check(k, shown)
+				check(k)
 			}
 		})
 	}
@@ -1186,8 +1171,6 @@ func TestKeybindingsDoc(t *testing.T) {
 		{"Settings (`settings_popup`)", p.Rows(keys.SettingsPopup)},
 		{"Patterns of ignored_hide (`ignored_hide`)", p.Rows(keys.IgnoredHide)},
 		{"Keys (`keys_popup`)", p.Rows(keys.KeysPopup)},
-		{"A key pressed for a row (`key_capture`)", p.Rows(keys.KeyCapture)},
-		{"Questions (`confirm`)", p.Rows(keys.Confirm)},
 		{"Input lines (`input_line`)", p.Rows(keys.InputLine)},
 		{"Another git diff (`git_diff_line`)", p.Rows(keys.GitDiffLine)},
 		{"Search (`search_line`)", p.Rows(keys.SearchLine)},

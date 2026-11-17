@@ -154,20 +154,10 @@ These keys are rows of [keybindings.toml](config.md#keybindingstoml) too, each p
 | `a` | add the key pressed next to the row |
 | `d` `delete` | give the row its built-in keys |
 | `D` | give all rows their built-in keys, the file kept as `.bak` |
-
-### A key pressed for a row (`key_capture`)
-
-| Key | Action |
-|---|---|
-| `esc` | cancel; every other key is taken |
-
-### Questions (`confirm`)
-
-| Key | Action |
-|---|---|
-| `y` | yes |
-| `n` `esc` | no |
-| `ctrl+c` | quit |
+| `y` | answer the question of `D` with yes: the file is moved away |
+| `n` `esc` | answer it with no |
+| `esc` | stop taking keys; while keys are taken, every other key is taken |
+| `pgdn` `pgup` | page down, up |
 
 ### Input lines (`input_line`)
 

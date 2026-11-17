@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 
+	"jdiff/internal/keyedit"
 	"jdiff/internal/keymap"
 )
 
@@ -40,8 +41,6 @@ const (
 	SettingsPopup = "settings_popup"
 	IgnoredHide   = "ignored_hide"
 	KeysPopup     = "keys_popup"
-	KeyCapture    = "key_capture"
-	Confirm       = "confirm"
 	InputLine     = "input_line"
 	GitDiffLine   = "git_diff_line"
 	SearchLine    = "search_line"
@@ -56,7 +55,7 @@ var twoWay = []string{"move", "page", "half_page", "ends", "scroll", "change", "
 // actions that go two ways.
 var Spec = keymap.Spec{
 	Tables: []string{Everywhere, DiffView, FlowView, CommitList, FileList, DocView,
-		Popup, HelpPopup, MarksPopup, SettingsPopup, IgnoredHide, KeysPopup, KeyCapture, Confirm,
+		Popup, HelpPopup, MarksPopup, SettingsPopup, IgnoredHide, KeysPopup,
 		InputLine, GitDiffLine, SearchLine, TooSmall},
 	Pages: map[string][]string{
 		CommitList:    {CommitList, Everywhere},
@@ -72,7 +71,8 @@ var Spec = keymap.Spec{
 		GitDiffLine:   {GitDiffLine, InputLine},
 		SearchLine:    {SearchLine, InputLine},
 	},
-	TwoWay: twoWay,
+	TwoWay:      twoWay,
+	MayShareKey: keyedit.MayShareKey,
 }
 
 // PopupActions are the actions each popup page names in its borders (the
@@ -84,21 +84,28 @@ var PopupActions = map[string][]string{
 	MarksPopup:    {"jump", "delete", "close"},
 	SettingsPopup: {"toggle", "keys", "close"},
 	IgnoredHide:   {"add", "edit", "delete", "close"},
-	KeysPopup:     {"set", "add", "builtin", "all_builtin", "close"},
-	Confirm:       {"yes", "no"},
-	KeyCapture:    {"cancel"},
 	InputLine:     {"done", "cancel"},
 	GitDiffLine:   {"done", "current", "cancel"},
 	SearchLine:    {"done", "history", "scope", "regex", "cancel"},
 }
 
-// popupProblems returns the actions of PopupActions that km has no row of on
-// their page, as "page p lacks a, b", in the order of the pages' names.
+// BubbleActions are the actions a bubble that draws its own popup needs of its
+// page: the keys dialog, whose borders, question and capture are its own. A
+// bubble panics in New without them, so the built-in file must have them.
+var BubbleActions = map[string][]string{
+	KeysPopup: keyedit.Actions,
+}
+
+// popupProblems returns the actions of PopupActions and BubbleActions that km
+// has no row of on their page, as "page p lacks a, b", in the order of the
+// pages' names.
 func popupProblems(km *keymap.Keymap) []string {
 	var out []string
-	for _, page := range slices.Sorted(maps.Keys(PopupActions)) {
-		if m := km.View(page).Missing(PopupActions[page]...); len(m) > 0 {
-			out = append(out, "page "+page+" lacks "+strings.Join(m, ", "))
+	for _, needs := range []map[string][]string{PopupActions, BubbleActions} {
+		for _, page := range slices.Sorted(maps.Keys(needs)) {
+			if m := km.View(page).Missing(needs[page]...); len(m) > 0 {
+				out = append(out, "page "+page+" lacks "+strings.Join(m, ", "))
+			}
 		}
 	}
 	return out
