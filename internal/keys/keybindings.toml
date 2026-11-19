@@ -177,13 +177,13 @@ input_line = [
 ]
 git_diff_line = [
     { action = "done", keys = ["enter"], label = ["show"], help = "show the files of git diff ARGS" },
-    { action = "current", keys = ["up"], display = "↑", label = ["current"], help = "the current ARGS, to edit" },
+    { action = "current", keys = ["up"], label = ["current"], help = "the current ARGS, to edit" },
 ]
 search_line = [
     { action = "done", keys = ["enter"], label = ["find"], help = "find" },
     { action = "scope", keys = ["tab"], label = ["all", "changed"], help = "changed or all lines" },
     { action = "regex", keys = ["shift+tab"], label = ["regex", "text"], help = "plain text or a regular expression" },
-    { action = "history", keys = ["up", "down"], display = "↑↓", label = ["history"], help = "earlier, later searches" },
+    { action = "history", keys = ["up", "down"], label = ["history"], help = "earlier, later searches" },
 ]
 too_small = [
     { action = "quit", keys = ["ctrl+c"], help = "quit" },

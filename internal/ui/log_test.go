@@ -926,7 +926,7 @@ func TestLogFlowBackToFiles(t *testing.T) {
 	if l.flowShown() || l.open == nil || l.open.Hash != "c3" || l.open.diff.open != nil || l.open.diff.cursor != 1 {
 		t.Fatalf("backspace from the flow: flow %v, open %v; want c3's file list on b.go", l.flowShown(), l.open)
 	}
-	if v := ansi.Strip(l.frame()); !strings.Contains(v, "b.go") || !strings.Contains(v, "backspace commits") {
+	if v := ansi.Strip(l.frame()); !strings.Contains(v, "b.go") || !strings.Contains(v, "⌫ commits") {
 		t.Errorf("file list view:\n%s", v)
 	}
 	// enter: back into the flow, on the file chosen.
@@ -972,9 +972,9 @@ func TestStatusBarKeys(t *testing.T) {
 		want string
 	}{
 		{nil, "↵ open · f flow · s unified · d git diff · o settings · ? help · q quit"},
-		{[]string{"enter"}, "↵ open · backspace commits · N/P commit · f flow · s unified · d git diff · o settings · ? help · q quit"},
-		{[]string{"enter"}, "↵ mark/anchor · backspace files · N/P commit · f flow · s unified · d git diff · o settings · ? help · q quit"},
-		{[]string{"f"}, "↵ mark/anchor · backspace files · N/P commit · f file · s unified · d git diff · o settings · ? help · q quit"},
+		{[]string{"enter"}, "↵ open · ⌫ commits · N/P commit · f flow · s unified · d git diff · o settings · ? help · q quit"},
+		{[]string{"enter"}, "↵ mark/anchor · ⌫ files · N/P commit · f flow · s unified · d git diff · o settings · ? help · q quit"},
+		{[]string{"f"}, "↵ mark/anchor · ⌫ files · N/P commit · f file · s unified · d git diff · o settings · ? help · q quit"},
 	} {
 		pressLog(l, tt.keys...)
 		if got := status(); !strings.HasPrefix(got, tt.want) {

@@ -27,7 +27,7 @@
 | `'<letter>` | open the file of a jump mark |
 | `N` `P` | next, previous commit in history (in the log) |
 | `f` | flow view of all files |
-| `backspace` | back to the commits (in the log) |
+| `⌫` | back to the commits (in the log) |
 
 ### Diff view
 
@@ -50,7 +50,7 @@
 | `m<letter>` | set a jump mark on the line of the new file |
 | `'<letter>` | jump to a mark, when its file is in this diff |
 | `f` | flow view |
-| `backspace` | back to the file list, also from the flow view |
+| `⌫` | back to the file list, also from the flow view |
 
 ### Flow view
 
@@ -75,7 +75,7 @@ The keys of the diff view, and:
 | `tab` `shift+tab` | the next, previous link |
 | `h` `l` (`←` `→`) | the link left, right on the cursor's line |
 | `↵` | follow the link on the cursor's line: open its page or heading; a web address is shown |
-| `backspace` | back to where the link was followed |
+| `⌫` | back to where the link was followed |
 | `n` `p` | next, previous page |
 | `/` | search the page |
 | `.` `,` | next, previous match |
@@ -167,7 +167,7 @@ These keys are rows of [keybindings.toml](config.md#keybindingstoml) too, each p
 |---|---|
 | `↵` | take what is typed |
 | `esc` | cancel |
-| `backspace` | erase a character; on nothing typed cancel |
+| `⌫` | erase a character; on nothing typed cancel |
 | `ctrl+w` | erase a word |
 | `ctrl+u` | erase the line |
 | `ctrl+c` | quit |

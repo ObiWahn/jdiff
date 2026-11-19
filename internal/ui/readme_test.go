@@ -249,7 +249,7 @@ func TestReadmeFile(t *testing.T) {
 		t.Errorf("title %q: c.toml is no page of n p", title)
 	}
 	pressRoot(r, "n")
-	if r.page != "c.toml" || r.msg != "c.toml is no page of n/p: backspace goes back" {
+	if r.page != "c.toml" || r.msg != "c.toml is no page of n/p: ⌫ goes back" {
 		t.Errorf("n: page %s, %q", r.page, r.msg)
 	}
 	pressRoot(r, "backspace")
@@ -393,7 +393,7 @@ func TestReadmeSearch(t *testing.T) {
 func TestReadmeStatusBar(t *testing.T) {
 	r := newTestReadme(t, 80, 12)
 	lines := strings.Split(ansi.Strip(r.frame()), "\n")
-	if got := lines[len(lines)-1]; strings.TrimSpace(got) != "↵ follow · backspace back · ? help · q quit" {
+	if got := lines[len(lines)-1]; strings.TrimSpace(got) != "↵ follow · ⌫ back · ? help · q quit" {
 		t.Errorf("status bar %q", got)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"jdiff/internal/keymap"
+	"jdiff/internal/teakeys"
 )
 
 // The keys of keybindings.toml as Bubble Tea names them, and the page that
@@ -144,6 +145,22 @@ func TestLoad(t *testing.T) {
 	}
 	if Builtin().Row("settings").Keys[0] != "o" {
 		t.Errorf("the built-in keys changed")
+	}
+}
+
+// The history of the search bar and the line of the git diff need no display in
+// the file: the names of the keys show up and down as ↑↓ and up as ↑.
+func TestHistoryKeysNeedNoDisplay(t *testing.T) {
+	km := Builtin().Keymap
+	for _, c := range []struct{ page, action, want string }{
+		{SearchLine, "history", "↑↓"}, {GitDiffLine, "current", "↑"},
+	} {
+		if got := teakeys.Shown(km, c.page, c.action); got != c.want {
+			t.Errorf("%s %s: shown %q, want %q", c.page, c.action, got, c.want)
+		}
+		if r := km.RowsIn(c.page, c.action); len(r) != 1 || r[0].Display != "" {
+			t.Errorf("%s %s: %+v, want one row without a display", c.page, c.action, r)
+		}
 	}
 }
 

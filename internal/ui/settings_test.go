@@ -1119,9 +1119,9 @@ func TestStatusKeysWords(t *testing.T) {
 		want string
 	}{
 		{barKeys{page: keys.CommitList, enter: "open", flow: true}, "↵ open · f flow · s unified" + rest},
-		{barKeys{page: keys.FileList, enter: "open", back: "to_commits", commits: true, flow: true}, "↵ open · backspace commits · N/P commit · f flow · s unified" + rest},
+		{barKeys{page: keys.FileList, enter: "open", back: "to_commits", commits: true, flow: true}, "↵ open · ⌫ commits · N/P commit · f flow · s unified" + rest},
 		{barKeys{page: keys.DiffView, enter: "anchor"}, "↵ mark/anchor · s unified" + rest},
-		{barKeys{page: keys.DiffView, enter: "anchor", back: "to_files", flow: true}, "↵ mark/anchor · backspace files · f flow · s unified" + rest},
+		{barKeys{page: keys.DiffView, enter: "anchor", back: "to_files", flow: true}, "↵ mark/anchor · ⌫ files · f flow · s unified" + rest},
 	} {
 		if got := statusKeys(cfg, c.k); got != c.want {
 			t.Errorf("%+v:\n got %q\nwant %q", c.k, got, c.want)
@@ -1151,7 +1151,7 @@ func TestStatusKeysOfThePage(t *testing.T) {
 		k    barKeys
 		want string
 	}{
-		{barKeys{page: keys.FileList, enter: "open", back: "to_commits", commits: true}, "↵ open · backspace commits · ctrl+n/ctrl+p commit · "},
+		{barKeys{page: keys.FileList, enter: "open", back: "to_commits", commits: true}, "↵ open · ⌫ commits · ctrl+n/ctrl+p commit · "},
 		{barKeys{page: keys.DiffView, enter: "anchor", commits: true}, "↵ mark/anchor · N/P commit · "},
 	} {
 		if got := statusKeys(cfg, c.k); !strings.HasPrefix(got, c.want) {
