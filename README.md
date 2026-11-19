@@ -31,7 +31,7 @@ brew install --cask obiwahn/tap/jdiff
 scoop bucket add obiwahn https://github.com/ObiWahn/scoop-bucket
 scoop install jdiff
 
-# In a clone of this repository, with Go 1.26 or newer
+# In a clone of this repository, with Go 1.27 or newer
 go install .
 ```
 
