@@ -971,10 +971,10 @@ func TestStatusBarKeys(t *testing.T) {
 		keys []string
 		want string
 	}{
-		{nil, "enter open · f flow · s unified · d git diff · o settings · ? help · q quit"},
-		{[]string{"enter"}, "enter open · backspace commits · N/P commit · f flow · s unified · d git diff · o settings · ? help · q quit"},
-		{[]string{"enter"}, "enter mark/anchor · backspace files · N/P commit · f flow · s unified · d git diff · o settings · ? help · q quit"},
-		{[]string{"f"}, "enter mark/anchor · backspace files · N/P commit · f file · s unified · d git diff · o settings · ? help · q quit"},
+		{nil, "↵ open · f flow · s unified · d git diff · o settings · ? help · q quit"},
+		{[]string{"enter"}, "↵ open · backspace commits · N/P commit · f flow · s unified · d git diff · o settings · ? help · q quit"},
+		{[]string{"enter"}, "↵ mark/anchor · backspace files · N/P commit · f flow · s unified · d git diff · o settings · ? help · q quit"},
+		{[]string{"f"}, "↵ mark/anchor · backspace files · N/P commit · f file · s unified · d git diff · o settings · ? help · q quit"},
 	} {
 		pressLog(l, tt.keys...)
 		if got := status(); !strings.HasPrefix(got, tt.want) {
@@ -993,7 +993,7 @@ func TestStatusBarKeys(t *testing.T) {
 	}
 	// Two files, without a list: neither N/P, f nor backspace.
 	m := newTestFileDiff([]string{"a"}, []string{"b"})
-	if got := m.help(); got != "enter mark/anchor · s unified · d git diff · o settings · ? help · q quit" {
+	if got := m.help(); got != "↵ mark/anchor · s unified · d git diff · o settings · ? help · q quit" {
 		t.Errorf("two files: %q", got)
 	}
 }
@@ -1071,11 +1071,11 @@ func TestCommitListHistoryKeys(t *testing.T) {
 func TestStatusBarOneColor(t *testing.T) {
 	l, _ := newTestLog()
 	hint := l.cfg.Theme.Hint
-	if v := l.frame(); !strings.Contains(v, hint.Render("enter open · f flow · s unified · d git diff · o settings · ? help · q quit")) {
+	if v := l.frame(); !strings.Contains(v, hint.Render("↵ open · f flow · s unified · d git diff · o settings · ? help · q quit")) {
 		t.Errorf("status bar not in the hint style alone:\n%q", v[strings.LastIndex(v, "\n")+1:])
 	}
 	b := keyBox(l.cfg.Keys, keys.MarksPopup, "marks", "jump", "close")
-	if got := (popupBox{b, nil, geom.Size{W: 40}, geom.Size{W: 60}}).drawn(l.cfg.Theme); !strings.Contains(got, hint.Render("↵ jump · esc/q close")) {
+	if got := (popupBox{b, nil, geom.Size{W: 40}, geom.Size{W: 60}}).drawn(l.cfg.Theme); !strings.Contains(got, hint.Render("↵ jump · esc/q/\\ close")) {
 		t.Errorf("popup's top border %q", got)
 	}
 }
@@ -1091,14 +1091,14 @@ func TestPopupFrame(t *testing.T) {
 	lines := []string{"m0", "m1"}
 	size := geom.Size{W: lipgloss.Width(strings.Join(lines, "\n")), H: len(lines)}
 	p := popupBox{b, lines, size, geom.Size{W: 80}}
-	want := "╭─ marks ─ ↵ jump · esc/q close ─╮\n│ m0" + strings.Repeat(" ", 28) + " │\n│ m1" + strings.Repeat(" ", 28) + " │\n╰" + strings.Repeat("─", 32) + "╯"
+	want := "╭─ marks ─ ↵ jump · esc/q/\\ close ─╮\n│ m0" + strings.Repeat(" ", 30) + " │\n│ m1" + strings.Repeat(" ", 30) + " │\n╰" + strings.Repeat("─", 34) + "╯"
 	if got := ansi.Strip(p.drawn(th)); got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 	b = b.SetMsg("x0 is set, x1\tnot")
 	p = popupBox{b, lines, size, geom.Size{W: 80}}
 	got := p.drawn(th)
-	if rows := strings.Split(ansi.Strip(got), "\n"); !strings.HasSuffix(rows[0], " ↵ jump · esc/q close ─╮") || !strings.HasSuffix(rows[3], " "+termsafe.Text(b.Msg)+" ─╯") {
+	if rows := strings.Split(ansi.Strip(got), "\n"); !strings.HasSuffix(rows[0], " ↵ jump · esc/q/\\ close ─╮") || !strings.HasSuffix(rows[3], " "+termsafe.Text(b.Msg)+" ─╯") {
 		t.Errorf("with a message:\n%s", ansi.Strip(got))
 	}
 	if !strings.Contains(got, th.PopupMessage.Render(termsafe.Text(b.Msg))) {

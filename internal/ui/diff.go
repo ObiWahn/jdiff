@@ -1073,7 +1073,7 @@ func (d *Diff) frame() string {
 		}
 		return lbl + " " + cnt + tag + "  " + st(lipgloss.NewStyle()).Render(e.name())
 	}
-	k := barKeys{enter: "open", commits: d.inLog(), flow: true}
+	k := barKeys{page: keys.FileList, enter: "open", commits: d.inLog(), flow: true}
 	if d.inLog() {
 		k.back = "to_commits"
 	}

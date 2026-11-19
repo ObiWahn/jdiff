@@ -1266,7 +1266,7 @@ func TestMarkPromptStays(t *testing.T) {
 		t.Errorf("esc: status %q", status(m))
 	}
 	press(m, "j")
-	if strings.Contains(status(m), "marked") || !strings.Contains(status(m), "enter mark/anchor") {
+	if strings.Contains(status(m), "marked") || !strings.Contains(status(m), "↵ mark/anchor") {
 		t.Errorf("mark cancelled, j: status %q", status(m))
 	}
 	// Anchoring ends it too.
@@ -1274,7 +1274,7 @@ func TestMarkPromptStays(t *testing.T) {
 	press(m, "enter")
 	moveTo(t, m, right, 3)
 	press(m, "enter", "j")
-	if len(m.anchors) != 1 || !strings.Contains(status(m), "enter mark/anchor") {
+	if len(m.anchors) != 1 || !strings.Contains(status(m), "↵ mark/anchor") {
 		t.Errorf("anchored, j: anchors %v, status %q", m.anchors, status(m))
 	}
 }

@@ -62,6 +62,43 @@
 - Toggles are fields of `settings.Toggles`, kept in `state.toml`; list a new one in the help's
   line of saved toggles and in the example of `main.toml` in `doc/config.md`.
 
+### Pages, collisions and display (`internal/keymap`, `internal/teakeys`)
+
+- **A key is looked up by page.** A page is a name in `keys.Spec.Pages` (`keys.CommitList`, `FileList`,
+  `DiffView`, `FlowView`, `DocView`, the popups, the input lines): its own table first, then the shared
+  ones. Code on a page asks `cfg.Keys.View(page)` or `cfg.Keys.Key(page, k)`. `cfg.Keys.Row(action)` takes
+  the first table of `Spec.Tables` whatever the page: use it only for words (labels, help, settings),
+  which are on one row of the action. `statusKeys` takes the keys from the page (`barKeys.page`) and the
+  labels from `Row(action)`, because a page's own rows may have none.
+- **Keys are shown only through `internal/teakeys`**: `Display` (one key), `Shown` (a row, `↑↓` once),
+  `Text` (the `{action}` placeholders, `keys.Map.Text` calls it), `ViewBinding`. jdiff has no table of
+  key names of its own. A row that must look different has a `display` in `keybindings.toml`.
+- **Collisions.** `Problems()` refuses a key with two actions in one table, or on one page across its
+  tables; the same action in several tables is fine. It runs on the built-in file (`keyOrderProblems`,
+  `TestKeybindingsFile`) and on the user's file when it is read (`keys.Load`): with a problem the
+  built-in keys stay. `Spec.MayShareKey` lists sets of actions that never act together because a state
+  keeps them apart: an action of one set may share a key with an action of another set, two actions of
+  one set still conflict. A bubble exports its sets (`keyedit.MayShareKey`) and `keys.Spec` lists them.
+  jdiff has no sets of its own today: its other states are pages of their own.
+- **Layers are code, not keymap.** A popup or an input line is a page of its own and gets keys only while
+  it is open; the wrappers (`Help`, `MarksPopup`, `SettingsPopup`, the input lines) do not pass them to
+  the page below, so one key may mean different things on a page and in a popup. A popup closes on the
+  key that opened it because that key is written in the popup's `close` row (user 2026-11-19): `?` in
+  `help_popup`, `\` in `marks_popup`, `o` in `settings_popup`, `ignored_hide` and `keys_popup`;
+  `TestPopupsCloseOnTheirOpeners` keeps the built-in file in step. The code does not test the opener
+  while a popup is open (`popupNav` looks up `close`; the keys dialog closes itself on its `close`
+  keys). A user who moves an opener changes the close rows too, the keys dialog lists both; a popup key
+  of the user that equals a close key is refused as any two actions on one key. Only a closed popup is
+  opened by the action of its opener on `everywhere` (`isAction`), as the page below is not known to
+  the wrappers.
+- **Placeholders:** `{action}` only for an action in one table, else `{table.action}`. `Problems()`
+  checks the words in the file; a Go string (`Keys.Text("…")`) is checked by review.
+- **A new popup or bubble:** a table and a `Spec.Pages` entry; a `close` row with the keys of its
+  opener if it closes on it, and the popup in `TestPopupsCloseOnTheirOpeners`; its actions in
+  `keys.PopupActions` or `BubbleActions` (checked at startup); the bubble's `MayShareKey` in
+  `keys.Spec`; `SetKeys` on `keysChangedMsg`; a section in `doc/keybindings.md` and its line in
+  `TestKeybindingsDoc`.
+
 ## Tests
 
 - Test views with numbered items or lines (`f00` …, `c00` …, `x0` …), so that counts and

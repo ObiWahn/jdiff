@@ -153,7 +153,7 @@ func (p *MarksPopup) key(k string) tea.Cmd {
 		p.list = p.list.Reset()
 		return nil
 	}
-	if cmd, ok := popupNav(p.cfg.Keys, k, keys.MarksPopup, "marks", &p.open, p.move); ok {
+	if cmd, ok := popupNav(p.cfg.Keys, k, keys.MarksPopup, &p.open, p.move); ok {
 		return cmd
 	}
 	marks := p.cfg.Marks()

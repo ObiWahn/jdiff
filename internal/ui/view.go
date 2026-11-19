@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"jdiff/internal/diff"
+	"jdiff/internal/keys"
 	"jdiff/internal/termsafe"
 )
 
@@ -122,7 +123,7 @@ func (a *fileAlign) sideStyles(s side) (line, nonEmph, emph, indent lipgloss.Sty
 // help returns the keys of the status bar: backspace and f when shown from a
 // file list, N/P in the log.
 func (m *FileDiff) help() string {
-	k := barKeys{enter: "anchor", commits: m.commitNav, flow: m.canBack}
+	k := barKeys{page: keys.DiffView, enter: "anchor", commits: m.commitNav, flow: m.canBack}
 	if m.canBack {
 		k.back = "to_files"
 	}

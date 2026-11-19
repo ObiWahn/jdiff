@@ -11,16 +11,13 @@ import (
 	"jdiff/internal/config"
 	"jdiff/internal/geom"
 	"jdiff/internal/keys"
+	"jdiff/internal/teakeys"
 )
 
 // binding is a key and what it does; a binding without key is a heading. Its
 // keys are Bubble Tea's names apart by spaces, as the settings are ordered by
-// them; the help shows them as shownKeys does.
-type binding struct{ key, what string }
-
-// shownKeys returns the keys of a binding as the help shows them
-// (keys.Spelling).
-func shownKeys(key string) string { return strings.Join(keys.Shown(strings.Fields(key)), " ") }
+// them; shown is how the help shows them (teakeys.Shown).
+type binding struct{ key, what, shown string }
 
 // helpBindings returns the lines of the help popup of km, in the order of its
 // help; helpLines puts the settings in their order.
@@ -29,15 +26,15 @@ func helpBindings(km *keys.Map) []binding {
 	for _, l := range km.Lines() {
 		switch {
 		case l.Heading != "":
-			bs = append(bs, binding{"", l.Heading})
+			bs = append(bs, binding{what: l.Heading})
 		case l.Note != "":
-			bs = append(bs, binding{"", "  " + km.Text(l.Note)})
+			bs = append(bs, binding{what: "  " + km.Text(l.Note)})
 		default:
 			var help string
 			if rows := km.RowsAt(l.Table, l.Action); len(rows) > 0 {
 				help = rows[0].Help
 			}
-			bs = append(bs, binding{strings.Join(l.Keys, " "), km.Text(help)})
+			bs = append(bs, binding{strings.Join(l.Keys, " "), km.Text(help), teakeys.Shown(km.Keymap, l.Table, l.Action)})
 		}
 	}
 	return bs
@@ -104,20 +101,17 @@ func (h *Help) key(k string) tea.Cmd {
 		h.wrap()
 		return nil
 	}
-	cmd, _ := popupNav(h.cfg.Keys, k, keys.HelpPopup, "help", &h.open, h.scroll)
+	cmd, _ := popupNav(h.cfg.Keys, k, keys.HelpPopup, &h.open, h.scroll)
 	return cmd
 }
 
 // popupNav handles the keys that all popups share, those of keys.Popup, so
-// that they close and move alike: a key of opener and close close the popup,
-// quit quits, move moves by one. They are looked up on page, the popup's
-// table, which may give close words of its own. It reports whether k was one
-// of them; the popup handles the others.
-func popupNav(km *keys.Map, k, page, opener string, open *bool, move func(delta int)) (tea.Cmd, bool) {
-	if isAction(km, k, opener) {
-		*open = false
-		return nil, true
-	}
+// that they close and move alike: close closes the popup, quit quits, move
+// moves by one. They are looked up on page, the popup's table, which may give
+// close keys of its own: the key that opened the popup is among them, written
+// in its table. It reports whether k was one of them; the popup handles the
+// others.
+func popupNav(km *keys.Map, k, page string, open *bool, move func(delta int)) (tea.Cmd, bool) {
 	switch h := km.Key(page, k); h.Action {
 	case "close":
 		*open = false
@@ -147,7 +141,7 @@ func (h *Help) wrap() {
 	t := h.cfg.Theme
 	keyW := 0
 	for _, b := range h.lines {
-		keyW = max(keyW, ansi.StringWidth(shownKeys(b.key)))
+		keyW = max(keyW, ansi.StringWidth(b.shown))
 	}
 	inner := h.lp.box.InnerWidth(h.width) - listIndent // the rows wrap inside the frame, after the indent of the list
 	h.rows = nil
@@ -158,7 +152,7 @@ func (h *Help) wrap() {
 		case b.key == "":
 			h.rows = append(h.rows, wrapRows(strings.Repeat(" ", keyW+2), keyW+2, strings.TrimSpace(b.what), inner, t.Hint)...)
 		default:
-			key := t.Key.Render(fmt.Sprintf("  %-*s", keyW, shownKeys(b.key))) + "  "
+			key := t.Key.Render(fmt.Sprintf("  %-*s", keyW, b.shown)) + "  "
 			h.rows = append(h.rows, wrapRows(key, keyW+4, b.what, inner, lipgloss.NewStyle())...)
 		}
 	}

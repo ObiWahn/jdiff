@@ -31,7 +31,8 @@ func TestKeyLookup(t *testing.T) {
 		{FlowView, "c", keymap.Hit{Action: "full_messages", I: 0}},
 		{FlowView, "]", keymap.Hit{Action: "change", I: 0}},
 		{DiffView, "c", keymap.Hit{}},
-		{Everywhere, "f8", keymap.Hit{Action: "settings", I: 1}},
+		{Everywhere, "o", keymap.Hit{Action: "settings", I: 0}},
+		{Everywhere, "f8", keymap.Hit{}}, // no key of the settings any more
 		{Everywhere, "F8", keymap.Hit{}},
 	} {
 		if got := Builtin().Key(c.pg, c.k); got != c.want {
@@ -43,9 +44,9 @@ func TestKeyLookup(t *testing.T) {
 // Placeholders stand for the keys of a row of their action, "" for none.
 func TestKeyText(t *testing.T) {
 	for in, want := range map[string]string{
-		"{settings} close":   "o F8 close",
-		"also {move:1}":      "also down up",
-		"{page}":             "pgup pgdn",
+		"{settings} close":   "o close",
+		"also {move:1}":      "also ↑↓",
+		"{page}":             "pgup/pgdn",
 		"{page:5}|{nothing}": "|",
 		"no {braces":         "no {braces",
 	} {
@@ -146,15 +147,37 @@ func TestLoad(t *testing.T) {
 	}
 }
 
-// Spelling writes Bubble Tea's names as keybindings.toml did and the help
-// shows them, also after modifiers and before <letter>.
-func TestSpelling(t *testing.T) {
-	for k, want := range map[string]string{
-		"pgdown": "pgdn", "f5": "F5", "f12": "F12", "ctrl+pgdown": "ctrl+pgdn", "shift+f3": "shift+F3",
-		"f": "f", "ctrl+f": "ctrl+f", "j": "j", "<": "<", "ctrl++": "ctrl++", "m<letter>": "m<letter>",
+// A popup closes on the key that opened it: that key is written in the close row
+// of the popup's table (the ignored list and the keys dialog lie over the
+// settings, so they close on its keys), and the built-in file has to keep the two
+// in step. A user who moves an opener changes the close row too; a popup key of
+// the user that is a close key is refused as any two actions on one key.
+func TestPopupsCloseOnTheirOpeners(t *testing.T) {
+	km := Builtin()
+	for page, opener := range map[string]string{
+		HelpPopup: "help", MarksPopup: "marks", SettingsPopup: "settings", IgnoredHide: "settings", KeysPopup: "settings",
 	} {
-		if got := Spelling(k); got != want {
-			t.Errorf("%s: %s, want %s", k, got, want)
+		ks := km.Row(opener).Keys
+		if len(ks) == 0 {
+			t.Errorf("%s: the opener %s has no keys", page, opener)
+		}
+		for _, k := range ks {
+			if got := km.Key(page, k).Action; got != "close" {
+				t.Errorf("Key(%s, %s) = %q, want close, the key of %s", page, k, got, opener)
+			}
+		}
+	}
+	// only its own opener: the help does not close on the marks key
+	if got := km.Key(HelpPopup, km.Row("marks").Keys[0]).Action; got != "" {
+		t.Errorf("the help's page takes the marks key: %q", got)
+	}
+	for _, c := range []struct{ page, opener, action string }{
+		{MarksPopup, "marks", "delete"}, {SettingsPopup, "settings", "toggle"}, {IgnoredHide, "settings", "add"}, {KeysPopup, "settings", "add"},
+	} {
+		k := km.Row(c.opener).Keys[0]
+		text := c.page + " = [{ action = " + `"` + c.action + `"` + ", keys = [" + `"` + strings.ReplaceAll(k, `\`, `\\`) + `"` + "] }]"
+		if _, problems := km.WithUser(text); len(problems) != 1 || !strings.Contains(problems[0], "key "+k+" has two actions in "+c.page) {
+			t.Errorf("%s: problems %q, want one in %s", text, problems, c.page)
 		}
 	}
 }

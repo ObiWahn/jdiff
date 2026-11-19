@@ -39,7 +39,7 @@ everywhere = [
     { action = "line_ends", keys = ["e"], help = "show all \\r\\n line ends (␍) or only changed", setting = "show all \\r\\n line ends (␍)" },
     { action = "bold", keys = ["b"], help = "bold or plain changed words", setting = "bold changed words" },
     { action = "preview", keys = ["v"], help = "show or hide the message box or diff preview", setting = "show the message box, the diff preview" },
-    { action = "settings", keys = ["o", "f8"], label = ["settings"], help = "a popup with these settings, to find them" },
+    { action = "settings", keys = ["o"], label = ["settings"], help = "a popup with these settings, to find them" },
     { action = "reload", keys = ["r", "f5", "ctrl+r"], help = "load again: git diff, git log, the directories or the files" },
     { action = "auto_reload", keys = ["R"], help = "auto reload: load again when the files or the repository change" },
     { action = "auto_reload_timeout", setting = "minutes without keys or changes until auto reload ends; 0 never" },
@@ -144,19 +144,21 @@ help_popup = [
 marks_popup = [
     { action = "jump", keys = ["enter"], label = ["jump"], help = "jump to the mark" },
     { action = "delete", keys = ["d", "delete"], label = ["delete"], help = "delete the mark" },
+    { action = "close", keys = ["esc", "q", "\\"], label = ["close"], help = "close the marks" },
 ]
 settings_popup = [
     { action = "toggle", keys = ["enter", "space"], label = ["toggle"], help = "toggle the setting, or type its value" },
     { action = "keys", keys = ["K"], label = ["keys"], help = "list the keys of all pages, to change them" },
+    { action = "close", keys = ["esc", "q", "o"], label = ["close"], help = "close the settings" },
 ]
 ignored_hide = [
-    { action = "close", keys = ["esc", "q"], label = ["back"], help = "back to the settings" },
+    { action = "close", keys = ["esc", "q", "o"], label = ["back"], help = "back to the settings" },
     { action = "add", keys = ["a"], label = ["add"], help = "add a pattern" },
     { action = "edit", keys = ["enter"], label = ["edit"], help = "edit the pattern" },
     { action = "delete", keys = ["d", "delete"], label = ["delete"], help = "delete the pattern" },
 ]
 keys_popup = [
-    { action = "close", keys = ["esc", "q"], label = ["back"], help = "back to the settings" },
+    { action = "close", keys = ["esc", "q", "o"], label = ["back"], help = "back to the settings" },
     { action = "set", keys = ["enter"], label = ["set"], help = "take the keys pressed next as the keys of the row" },
     { action = "add", keys = ["a"], label = ["add"], help = "add the key pressed next to the row" },
     { action = "builtin", keys = ["d", "delete"], label = ["built-in"], help = "give the row its built-in keys" },

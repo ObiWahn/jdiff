@@ -19,6 +19,7 @@ import (
 	"jdiff/internal/keymap"
 	"jdiff/internal/keys"
 	"jdiff/internal/source"
+	"jdiff/internal/teakeys"
 )
 
 // setOption presses keys in the settings popup put around m, as a user toggles
@@ -66,7 +67,7 @@ func settingsPages() []struct {
 
 func TestSettingsOpenOnAllPages(t *testing.T) {
 	for _, page := range settingsPages() {
-		for _, opener := range []string{"o", "f8"} {
+		for _, opener := range []string{"o"} {
 			m, cfg := page.make()
 			s := WithSettings(cfg, m)
 			s.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
@@ -136,7 +137,7 @@ func TestSettingsMoveAndClose(t *testing.T) {
 		t.Errorf("past the last option: cursor %d", s.at())
 	}
 	pressRoot(s, "esc")
-	for _, k := range []string{"o", "f8", "esc", "q"} {
+	for _, k := range []string{"o", "esc", "q"} {
 		pressRoot(s, "o")
 		pressRoot(s, k)
 		if s.open {
@@ -1015,7 +1016,7 @@ func TestOrderSettings(t *testing.T) {
 	order := []string{`\`, "b", "f", "s", "o"}
 	options, bs := orderSettings(order,
 		[]o{{key: "s"}, {key: "f"}, {key: "t"}, {key: "b"}, {key: "c", logFlow: true}, {what: "x0"}},
-		[]binding{{"", "Everywhere"}, {"j k", "x1"}, {"s", "x2"}, {"f", "x3"}, {"b", "x4"}, {"o F8", "x5"}, {"", "Flow"}, {"c", "x6"}})
+		[]binding{{what: "Everywhere"}, {key: "j k", what: "x1"}, {key: "s", what: "x2"}, {key: "f", what: "x3"}, {key: "b", what: "x4"}, {key: "o F8", what: "x5"}, {what: "Flow"}, {key: "c", what: "x6"}})
 	var keys []string
 	for _, opt := range options {
 		keys = append(keys, opt.key)
@@ -1103,7 +1104,7 @@ func TestKeybindingsFile(t *testing.T) {
 
 // The help's words show the keys of their placeholders.
 func TestHelpLinesText(t *testing.T) {
-	if bs := helpLines(keys.Builtin()); !slices.Contains(bs, binding{"?", "this help (? esc q close, j k scroll)"}) {
+	if bs := helpLines(keys.Builtin()); !slices.Contains(bs, binding{"?", "this help (? esc q close, j k scroll)", "?"}) {
 		t.Errorf("the help's line of ? is not expanded: %q", bs)
 	}
 }
@@ -1117,18 +1118,45 @@ func TestStatusKeysWords(t *testing.T) {
 		k    barKeys
 		want string
 	}{
-		{barKeys{enter: "open", flow: true}, "enter open · f flow · s unified" + rest},
-		{barKeys{enter: "open", back: "to_commits", commits: true, flow: true}, "enter open · backspace commits · N/P commit · f flow · s unified" + rest},
-		{barKeys{enter: "anchor"}, "enter mark/anchor · s unified" + rest},
-		{barKeys{enter: "anchor", back: "to_files", flow: true}, "enter mark/anchor · backspace files · f flow · s unified" + rest},
+		{barKeys{page: keys.CommitList, enter: "open", flow: true}, "↵ open · f flow · s unified" + rest},
+		{barKeys{page: keys.FileList, enter: "open", back: "to_commits", commits: true, flow: true}, "↵ open · backspace commits · N/P commit · f flow · s unified" + rest},
+		{barKeys{page: keys.DiffView, enter: "anchor"}, "↵ mark/anchor · s unified" + rest},
+		{barKeys{page: keys.DiffView, enter: "anchor", back: "to_files", flow: true}, "↵ mark/anchor · backspace files · f flow · s unified" + rest},
 	} {
 		if got := statusKeys(cfg, c.k); got != c.want {
 			t.Errorf("%+v:\n got %q\nwant %q", c.k, got, c.want)
 		}
 	}
 	cfg.Settings.Flow, cfg.Settings.SideBySide = true, false
-	if got, want := statusKeys(cfg, barKeys{enter: "open", flow: true}), "enter open · f file · s split"+rest; got != want {
+	if got, want := statusKeys(cfg, barKeys{page: keys.CommitList, enter: "open", flow: true}), "↵ open · f file · s split"+rest; got != want {
 		t.Errorf("switched:\n got %q\nwant %q", got, want)
+	}
+}
+
+// The status bar shows the keys of its own page: keys the user changes for the
+// file list show there, and the diff view keeps its own, while the words stay
+// those of the action.
+func TestStatusKeysOfThePage(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "keybindings.toml")
+	if err := os.WriteFile(path, []byte(`file_list = [{ action = "history", keys = ["ctrl+n", "ctrl+p"] }]`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Default()
+	km, problems := keys.Load(path)
+	if len(problems) > 0 {
+		t.Fatalf("keybindings.toml: %q", problems)
+	}
+	cfg.Keys = km
+	for _, c := range []struct {
+		k    barKeys
+		want string
+	}{
+		{barKeys{page: keys.FileList, enter: "open", back: "to_commits", commits: true}, "↵ open · backspace commits · ctrl+n/ctrl+p commit · "},
+		{barKeys{page: keys.DiffView, enter: "anchor", commits: true}, "↵ mark/anchor · N/P commit · "},
+	} {
+		if got := statusKeys(cfg, c.k); !strings.HasPrefix(got, c.want) {
+			t.Errorf("%s:\n got %q\nwant %q…", c.k.page, got, c.want)
+		}
 	}
 }
 
@@ -1179,7 +1207,9 @@ func TestKeybindingsDoc(t *testing.T) {
 	for _, c := range pages {
 		var want []string
 		for _, r := range c.rows {
-			want = append(want, keys.Shown(r.Keys)...)
+			for _, k := range r.Keys {
+				want = append(want, teakeys.Display(k))
+			}
 		}
 		if !slices.Equal(inDoc[c.heading], want) {
 			t.Errorf("%s: doc %q, keybindings.toml %q", c.heading, inDoc[c.heading], want)
@@ -1198,10 +1228,11 @@ func TestKeysChangedInSettingsReachTheHelp(t *testing.T) {
 	s, _ := openKeymap(t, 120, 40, "")
 	h := WithHelp(s.cfg, s)
 	h.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
-	border := func() string { // the top border of the help; ? opens and closes it
+	closer := "?"             // the key that closes the help: its close row, which the test changes
+	border := func() string { // the top border of the help; ? opens it, closer closes it
 		t.Helper()
 		pressRoot(h, "?")
-		defer pressRoot(h, "?")
+		defer func() { pressRoot(h, closer) }()
 		for _, l := range strings.Split(ansi.Strip(h.frame()), "\n") {
 			if strings.Contains(l, "╭─ keys ─") {
 				return l
@@ -1215,10 +1246,12 @@ func TestKeysChangedInSettingsReachTheHelp(t *testing.T) {
 	}
 	keymapTo(t, s, keys.HelpPopup, "close", "esc")
 	pressRoot(h, "enter", "w")
+	closer = "w"
 	if b := border(); !strings.Contains(b, "w close") || strings.Contains(b, "esc/q") {
 		t.Errorf("after w: %q", b)
 	}
 	pressRoot(h, "D", "y")
+	closer = "?"
 	if b := border(); !strings.Contains(b, "esc/q/? close") {
 		t.Errorf("after the reset: %q", b)
 	}

@@ -22,7 +22,7 @@ func TestHelpPopup(t *testing.T) {
 	pressRoot(h, "?")
 	view := ansi.Strip(h.frame())
 	for _, want := range []string{"╭─ keys ─", "Everywhere", "Commit list and file list", "Diff and flow view",
-		"ctrl+space", "next, previous commit"} {
+		"ctrl+spc", "next, previous commit"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("help lacks %q:\n%s", want, view)
 		}
@@ -256,6 +256,41 @@ func helpBoxWidth(h *Help) int {
 	return h.lp.box.Layout(geom.Size{W: lipgloss.Width(strings.Join(h.rows, "\n")) + listIndent}, h.room()).Outer.W
 }
 
+// A popup opens on the key of its opener and closes on it again, as the close
+// row of its table says: the help, the marks and the settings, which closes on
+// both its keys; q closes a popup and does not quit.
+func TestPopupsCloseOnTheirOpeners(t *testing.T) {
+	cfg := config.Default()
+	size := tea.WindowSizeMsg{Width: 80, Height: 40}
+	h := WithHelp(cfg, newTestDiff())
+	h.Update(size)
+	pressRoot(h, "?")
+	opened := h.open
+	pressRoot(h, "?")
+	if !opened || h.open {
+		t.Errorf("help: open after ? %v, after ? again %v; want true, false", opened, h.open)
+	}
+	m := WithMarks(cfg, newTestDiff())
+	m.Update(size)
+	pressRoot(m, "\\")
+	opened = m.open
+	pressRoot(m, "\\")
+	if !opened || m.open {
+		t.Errorf("marks: open after \\ %v, after \\ again %v; want true, false", opened, m.open)
+	}
+	s := WithSettings(cfg, newTestDiff())
+	s.Update(size)
+	for _, k := range []string{"o", "q", "esc"} {
+		s.Update(askSettingsMsg{})
+		if !s.open {
+			t.Fatalf("%s: the settings did not open", k)
+		}
+		if pressRoot(s, k); s.open {
+			t.Errorf("%s did not close the settings", k)
+		}
+	}
+}
+
 func TestHelpWrapsSweep(t *testing.T) {
 	t.Parallel()
 	probe := WithHelp(config.Default(), newTestDiff())
@@ -263,7 +298,7 @@ func TestHelpWrapsSweep(t *testing.T) {
 	pressRoot(probe, "?")
 	fits, keyW := helpBoxWidth(probe), 0
 	for _, b := range probe.lines {
-		keyW = max(keyW, ansi.StringWidth(shownKeys(b.key)))
+		keyW = max(keyW, ansi.StringWidth(b.shown))
 	}
 	noSpace := func(s string) string { return strings.Join(strings.Fields(s), "") }
 	for width := keyW + 9 + listIndent; width <= fits+1; width++ { // the list indents the rows
@@ -292,8 +327,8 @@ func TestHelpWrapsSweep(t *testing.T) {
 				t.Errorf("a line is cut:\n%s", strings.Join(got, "\n"))
 			}
 			for _, b := range h.lines {
-				if want := noSpace(shownKeys(b.key) + b.what); !strings.Contains(text, want) {
-					t.Errorf("lacks %q %q:\n%s", shownKeys(b.key), b.what, strings.Join(got, "\n"))
+				if want := noSpace(b.shown + b.what); !strings.Contains(text, want) {
+					t.Errorf("lacks %q %q:\n%s", b.shown, b.what, strings.Join(got, "\n"))
 				}
 			}
 		})

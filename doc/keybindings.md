@@ -8,11 +8,11 @@
 
 | Key | Action |
 |---|---|
-| `j` `k` (`down` `up`) | move |
+| `j` `k` (`↓` `↑`) | move |
 | `N` `P`, `n` `p` | next, previous commit in history, also with `--reverse` |
 | `pgup` `pgdn` | page up, down |
 | `home` `end` | first, last commit |
-| `enter` | show the files of the commit |
+| `↵` | show the files of the commit |
 | `'<letter>` | a mark: says to open a commit to jump to it |
 | `f` | flow view of all commits |
 
@@ -20,10 +20,10 @@
 
 | Key | Action |
 |---|---|
-| `j` `k` (`down` `up`), `n` `p` | move |
+| `j` `k` (`↓` `↑`), `n` `p` | move |
 | `pgup` `pgdn` | scroll the diff preview; page up, down while it is hidden |
 | `home` `end` | first, last file |
-| `enter` | show the diff of the file |
+| `↵` | show the diff of the file |
 | `'<letter>` | open the file of a jump mark |
 | `N` `P` | next, previous commit in history (in the log) |
 | `f` | flow view of all files |
@@ -33,13 +33,13 @@
 
 | Key | Action |
 |---|---|
-| `enter` | mark a line, then its partner: anchor; on an anchored line: remove the anchor |
+| `↵` | mark a line, then its partner: anchor; on an anchored line: remove the anchor |
 | `esc` | cancel the mark |
-| `space` / `ctrl+space` | fold or unfold the nearest / all unchanged code |
-| `j` `k` (`down` `up`) | move |
+| `spc` / `ctrl+spc` | fold or unfold the nearest / all unchanged code |
+| `j` `k` (`↓` `↑`) | move |
 | `pgup` `pgdn`, `ctrl+u` `ctrl+d` | page, half page; the cursor keeps its screen row |
 | `home` `end` | top, bottom |
-| `h` `l` (`left` `right`) | scroll left, right, unless lines are wrapped |
+| `h` `l` (`←` `→`) | scroll left, right, unless lines are wrapped |
 | `]` `[` | next, previous change |
 | `n` `p` | next, previous file |
 | `N` `P` | next, previous commit in history (in the log) |
@@ -68,13 +68,13 @@ The keys of the diff view, and:
 
 | Key | Action |
 |---|---|
-| `j` `k` (`down` `up`) | move the cursor |
+| `j` `k` (`↓` `↑`) | move the cursor |
 | `pgup` `pgdn` | page up, down |
 | `ctrl+u` `ctrl+d` | half page up, down |
 | `home` `end` | top, bottom |
 | `tab` `shift+tab` | the next, previous link |
-| `h` `l` (`left` `right`) | the link left, right on the cursor's line |
-| `enter` | follow the link on the cursor's line: open its page or heading; a web address is shown |
+| `h` `l` (`←` `→`) | the link left, right on the cursor's line |
+| `↵` | follow the link on the cursor's line: open its page or heading; a web address is shown |
 | `backspace` | back to where the link was followed |
 | `n` `p` | next, previous page |
 | `/` | search the page |
@@ -98,7 +98,7 @@ The keys of the diff view, and:
 | `e` | show all `\r\n` line ends (`␍`) or only changed |
 | `b` | bold or plain changed words |
 | `v` | show or hide the message box or diff preview |
-| `o` `F8` | [settings popup](#settings-popup) |
+| `o` | [settings popup](#settings-popup) |
 | `r` `F5` `ctrl+r` | load again: run `git diff` or `git log` again, list the directories again or read the two files |
 | `R` | [auto reload](#auto-reload) |
 | `?` | help |
@@ -106,7 +106,7 @@ The keys of the diff view, and:
 
 ## In popups and input lines
 
-These keys are rows of [keybindings.toml](config.md#keybindingstoml) too, each popup and input line a table of its own. A popup looks a key up in its table, then in `popup`; an input line in its table, then in `input_line`. The key that opened a popup closes it too.
+These keys are rows of [keybindings.toml](config.md#keybindingstoml) too, each popup and input line a table of its own. A popup looks a key up in its table, then in `popup`; an input line in its table, then in `input_line`. The key that opened a popup closes it too: it is a key of the popup's close row (`?` in `help_popup`, `\` in `marks_popup`, `o` in the settings, the list of `ignored_hide` and the keys dialog). To move such a key, change the close row of the popup too.
 
 ### All popups (`popup`)
 
@@ -114,7 +114,7 @@ These keys are rows of [keybindings.toml](config.md#keybindingstoml) too, each p
 |---|---|
 | `esc` `q` | close the popup |
 | `ctrl+c` | quit |
-| `down` `up`, `j` `k` | move down, up |
+| `↓` `↑`, `j` `k` | move down, up |
 | `pgdn` `pgup` | page down, up |
 
 ### Help (`help_popup`)
@@ -127,33 +127,35 @@ These keys are rows of [keybindings.toml](config.md#keybindingstoml) too, each p
 
 | Key | Action |
 |---|---|
-| `enter` | jump to the mark |
-| `d` `delete` | delete the mark |
+| `↵` | jump to the mark |
+| `d` `del` | delete the mark |
+| `esc` `q` `\` | close the marks |
 
 ### Settings (`settings_popup`)
 
 | Key | Action |
 |---|---|
-| `enter` `space` | toggle the setting, or type its value |
+| `↵` `spc` | toggle the setting, or type its value |
 | `K` | [list the keys](#settings-popup) of all pages, to change them |
+| `esc` `q` `o` | close the settings |
 
 ### Patterns of ignored_hide (`ignored_hide`)
 
 | Key | Action |
 |---|---|
-| `esc` `q` | back to the settings |
+| `esc` `q` `o` | back to the settings |
 | `a` | add a pattern |
-| `enter` | edit the pattern |
-| `d` `delete` | delete the pattern |
+| `↵` | edit the pattern |
+| `d` `del` | delete the pattern |
 
 ### Keys (`keys_popup`)
 
 | Key | Action |
 |---|---|
-| `esc` `q` | back to the settings |
-| `enter` | take the keys pressed next as the keys of the row |
+| `esc` `q` `o` | back to the settings |
+| `↵` | take the keys pressed next as the keys of the row |
 | `a` | add the key pressed next to the row |
-| `d` `delete` | give the row its built-in keys |
+| `d` `del` | give the row its built-in keys |
 | `D` | give all rows their built-in keys, the file kept as `.bak` |
 | `y` | answer the question of `D` with yes: the file is moved away |
 | `n` `esc` | answer it with no |
@@ -163,7 +165,7 @@ These keys are rows of [keybindings.toml](config.md#keybindingstoml) too, each p
 
 | Key | Action |
 |---|---|
-| `enter` | take what is typed |
+| `↵` | take what is typed |
 | `esc` | cancel |
 | `backspace` | erase a character; on nothing typed cancel |
 | `ctrl+w` | erase a word |
@@ -174,17 +176,17 @@ These keys are rows of [keybindings.toml](config.md#keybindingstoml) too, each p
 
 | Key | Action |
 |---|---|
-| `enter` | show the files of `git diff ARGS` |
-| `up` | the current ARGS, to edit |
+| `↵` | show the files of `git diff ARGS` |
+| `↑` | the current ARGS, to edit |
 
 ### Search (`search_line`)
 
 | Key | Action |
 |---|---|
-| `enter` | find |
+| `↵` | find |
 | `tab` | changed or all lines |
 | `shift+tab` | plain text or a regular expression |
-| `up` `down` | earlier, later searches |
+| `↑` `↓` | earlier, later searches |
 
 ### While the terminal is too small (`too_small`)
 
@@ -237,11 +239,11 @@ Each is kept in `state.toml`, so later runs show them too; `jdiff -u diff` (`--u
 
 ### Settings popup
 
-`o` or `F8` opens a popup with all the settings above, also `c` and `C` of the flow view, to find them.
+`o` opens a popup with all the settings above, also `c` and `C` of the flow view, to find them.
 Only there can you set the minutes until auto reload ends and the most directories watched (`inotify_max_dirs`), typed in a line after `enter` on them, and edit the patterns of [`ignored_hide`](#untracked-ignored-and-excluded-files): `enter` on its row lists them, `a` adds one, `enter` edits the selected one, `d` or `del` deletes it, `esc` goes back to the settings. A pattern that is no regular expression, or an empty one, is refused with the reason; each change is saved in `state.toml` and lists the files anew.
 
 - `j` `k` move; `enter`, `space` or the letter toggles, kept in `state.toml`.
-- The popup stays open; `o`, `F8`, `esc` or `q` close it.
+- The popup stays open; `o`, `esc` or `q` close it.
 
 `K` there, or `enter` on its last line, lists the keys of all pages, row by row, with `*` at those your [keybindings.toml](config.md#keybindingstoml) changes:
 
@@ -250,7 +252,7 @@ Only there can you set the minutes until auto reload ends and the most directori
 - `D` gives all actions their built-in keys: after `y` to its question it moves `keybindings.toml` to `keybindings.toml.bak`, over an older one; `n` or `esc` keep it.
 - Each change is saved in `keybindings.toml` and applies at once, on the pages, in the status bars, the settings and the help. The rest of the file stays as you wrote it.
 - A change that would leave a key with two actions on one page, or a key twice in the rows of an action, is refused with the reason.
-- `esc`, `q`, `o` or `F8` go back to the settings.
+- `esc`, `q` or `o` go back to the settings.
 
 ### Auto reload
 

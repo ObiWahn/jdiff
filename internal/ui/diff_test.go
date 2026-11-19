@@ -1194,7 +1194,7 @@ func TestStatusBarVersion(t *testing.T) {
 		t.Errorf("narrow file view: %q", got)
 	}
 	pressDiff(d, "backspace")
-	if got := bottom(d); strings.Contains(got, "v0.0.6") || !strings.HasPrefix(got, "enter open") {
+	if got := bottom(d); strings.Contains(got, "v0.0.6") || !strings.HasPrefix(got, "↵ open") {
 		t.Errorf("narrow file list: %q", got)
 	}
 }

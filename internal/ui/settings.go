@@ -18,6 +18,7 @@ import (
 	"jdiff/internal/keys"
 	"jdiff/internal/overlay"
 	"jdiff/internal/popup"
+	"jdiff/internal/teakeys"
 	"jdiff/internal/termsafe"
 )
 
@@ -299,7 +300,7 @@ func (p *SettingsPopup) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // key handles k in the open popup.
 func (p *SettingsPopup) key(k string) tea.Cmd {
-	if cmd, ok := popupNav(p.cfg.Keys, k, keys.SettingsPopup, "settings", &p.open, p.move); ok {
+	if cmd, ok := popupNav(p.cfg.Keys, k, keys.SettingsPopup, &p.open, p.move); ok {
 		return cmd
 	}
 	switch p.cfg.Keys.Key(keys.SettingsPopup, k).Action {
@@ -394,7 +395,7 @@ func (p *SettingsPopup) hideRows() []string {
 // hideKey handles k in the list of ignored_hide: esc, q and the key of the
 // settings go back to them.
 func (p *SettingsPopup) hideKey(k string) tea.Cmd {
-	if cmd, ok := popupNav(p.cfg.Keys, k, keys.IgnoredHide, "settings", &p.hide.open, p.moveHide); ok {
+	if cmd, ok := popupNav(p.cfg.Keys, k, keys.IgnoredHide, &p.hide.open, p.moveHide); ok {
 		return cmd
 	}
 	list := p.cfg.IgnoredHide
@@ -468,11 +469,11 @@ func (p *SettingsPopup) setHide(list []string) tea.Cmd {
 func optionKey(km *keys.Map, o settingOption) string {
 	if o.keymap {
 		if rows := km.RowsIn(keys.SettingsPopup, "keys"); len(rows) > 0 && len(rows[0].Keys) > 0 {
-			return keys.Spelling(rows[0].Keys[0])
+			return teakeys.Display(rows[0].Keys[0])
 		}
 		return ""
 	}
-	return keys.Spelling(o.key)
+	return teakeys.Display(o.key)
 }
 
 func btoi(b bool) int {
@@ -556,19 +557,14 @@ func (p *SettingsPopup) newDialog() keyedit.Model {
 	}, p.cfg.Keys.Keymap).SetSize(popupRoom(p.width, p.height))
 }
 
-// dialogKey handles a key of the keys dialog: ctrl+c quits and the key of the
-// settings goes back to them, unless the dialog takes keys or asks; the dialog
-// handles the rest, and tells the popups when the keys changed.
+// dialogKey handles a key of the keys dialog: ctrl+c quits, unless the dialog
+// takes keys; the dialog handles the rest, also its close keys, among them the
+// key of the settings, unless it takes keys or asks, and tells the popups when
+// the keys changed.
 func (p *SettingsPopup) dialogKey(msg tea.KeyPressMsg) tea.Cmd {
 	k := msg.String()
-	if !p.dialog.Capturing() {
-		switch {
-		case p.cfg.Keys.Key(keys.KeysPopup, k).Action == "quit":
-			return tea.Quit
-		case !p.dialog.Asking() && isAction(p.cfg.Keys, k, "settings"):
-			p.keymapOpen = false
-			return nil
-		}
+	if !p.dialog.Capturing() && p.cfg.Keys.Key(keys.KeysPopup, k).Action == "quit" {
+		return tea.Quit
 	}
 	var result keyedit.Result
 	p.dialog, result = p.dialog.Update(msg)

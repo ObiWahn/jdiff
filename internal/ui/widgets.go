@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -11,11 +12,11 @@ import (
 	"jdiff/internal/bubble"
 	"jdiff/internal/config"
 	"jdiff/internal/geom"
-	"jdiff/internal/keymap"
 	"jdiff/internal/keys"
 	"jdiff/internal/listview"
 	"jdiff/internal/overlay"
 	"jdiff/internal/popup"
+	"jdiff/internal/teakeys"
 	"jdiff/internal/termsafe"
 	"jdiff/internal/theme"
 )
@@ -129,6 +130,7 @@ func pageStatus(cfg *config.Config, msg, hints string) string {
 
 // barKeys says what differs between the status bars of the pages.
 type barKeys struct {
+	page    string // the page of keybindings.toml the bar is on: its keys come from there (keys.CommitList …)
 	enter   string // the action of enter
 	back    string // the action of backspace, "" when it does nothing
 	commits bool   // N and P switch commits
@@ -147,17 +149,25 @@ func barState(on bool) int {
 // statusKeys returns the keys of the status bar of a page, the same on all of
 // them, in one order, so that a key that switches what is shown changes only
 // its own label: f and s name what they switch to. All other keys are in the
-// help. keybindings.toml gives the keys and the words.
+// help. keybindings.toml gives the keys and the words: the keys of the page
+// the bar is on (k.page), so that keys changed for one page show there; the
+// words of the action, which the rows of a page leave out.
 func statusKeys(cfg *config.Config, k barKeys) string {
 	var shown []string
-	add := func(row keymap.Row, keyNames string, state int) {
-		if l := row.LabelOf(state); l != "" {
+	view := cfg.Keys.View(k.page)
+	add := func(action, keyNames string, state int) {
+		if l := cfg.Keys.Row(action).LabelOf(state); l != "" {
 			shown = append(shown, keyNames+" "+l)
 		}
 	}
+	// The first key of a row, as a box with FirstKey shows it: the row's display or the key's.
 	first := func(action string, state int) {
-		if r := cfg.Keys.Row(action); len(r.Keys) > 0 {
-			add(r, keys.Spelling(r.Keys[0]), state)
+		if rows := view.Rows(action); len(rows) > 0 && len(rows[0].Keys) > 0 {
+			name := rows[0].Display
+			if name == "" {
+				name = teakeys.Display(rows[0].Keys[0])
+			}
+			add(action, name, state)
 		}
 	}
 	first(k.enter, 0)
@@ -165,8 +175,7 @@ func statusKeys(cfg *config.Config, k barKeys) string {
 		first(k.back, 0)
 	}
 	if k.commits {
-		r := cfg.Keys.Row("history")
-		add(r, strings.Join(keys.Shown(r.Keys), "/"), 0)
+		add("history", teakeys.ViewBinding(view, "history", key.Binding{}).Help().Key, 0)
 	}
 	if k.flow {
 		first("flow", barState(cfg.Settings.Flow))

@@ -15,6 +15,7 @@ import (
 	"jdiff/internal/keyedit"
 	"jdiff/internal/keymap"
 	"jdiff/internal/listview"
+	"jdiff/internal/teakeys"
 )
 
 // BuiltinText is the built-in keybindings.toml.
@@ -116,14 +117,12 @@ func popupProblems(km *keymap.Keymap) []string {
 	return out
 }
 
-// Map is a keymap read with Spec, whose words show the keys as Shown does.
+// Map is a keymap read with Spec, whose words show the keys as teakeys does.
 type Map struct{ *keymap.Keymap }
 
 // Text returns s with each placeholder replaced by the keys of its row, as
-// Shown shows them, "" for a row that does not exist.
-func (km *Map) Text(s string) string {
-	return km.Replace(s, func(r keymap.Row) string { return strings.Join(Shown(r.Keys), " ") })
-}
+// teakeys.Text shows them, "" for a row that does not exist.
+func (km *Map) Text(s string) string { return teakeys.Text(km.Keymap, s) }
 
 // Parse returns the Map of text, a keybindings.toml.
 func Parse(text string) (*Map, error) {
@@ -163,34 +162,4 @@ func Load(path string) (*Map, []string) {
 		return builtin, problems
 	}
 	return &Map{km}, problems
-}
-
-// Spelling returns the name keybindings.toml writes for Bubble Tea's key k,
-// as the help shows it: pgdn for pgdown, F5 for f5, also after modifiers; the
-// rest, <letter> too, as it is.
-func Spelling(k string) string {
-	k, letter := keymap.KeyPress(k)
-	mods, base := "", k
-	if i := strings.LastIndexByte(k, '+'); i >= 0 && i < len(k)-1 {
-		mods, base = k[:i+1], k[i+1:]
-	}
-	switch {
-	case base == "pgdown":
-		base = "pgdn"
-	case len(base) > 1 && base[0] == 'f' && strings.Trim(base[1:], "0123456789") == "":
-		base = "F" + base[1:]
-	}
-	if letter {
-		return mods + base + "<letter>"
-	}
-	return mods + base
-}
-
-// Shown returns keys as the help and the status bars show them (Spelling).
-func Shown(keys []string) []string {
-	out := make([]string, len(keys))
-	for i, k := range keys {
-		out[i] = Spelling(k)
-	}
-	return out
 }

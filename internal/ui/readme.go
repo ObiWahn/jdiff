@@ -344,8 +344,8 @@ func (r *Readme) frame() string {
 		}
 		b.WriteString("\n")
 	}
-	keys := statusKeys(r.cfg, barKeys{enter: "follow", back: "back", text: true})
-	b.WriteString(pageBar(r.cfg, r.width, pageStatus(r.cfg, r.msg, keys), ""))
+	hints := statusKeys(r.cfg, barKeys{page: keys.DocView, enter: "follow", back: "back", text: true})
+	b.WriteString(pageBar(r.cfg, r.width, pageStatus(r.cfg, r.msg, hints), ""))
 	return r.withWebAddress(b.String())
 }
 
