@@ -150,7 +150,7 @@ func TestRows(t *testing.T) {
 		t.Errorf("rows\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 	v := ansi.Strip(m.View())
-	if !strings.HasPrefix(v, "╭─ keybindings ─") || !strings.Contains(v, " enter set · a add · d built-in · D all built-in · esc close ─╮") {
+	if !strings.HasPrefix(v, "╭─ keybindings ─") || !strings.Contains(v, " ↵ set · a add · d built-in · D all built-in · esc close ─╮") {
 		t.Errorf("top border: want the name and the keys\n%s", v)
 	}
 	if !strings.Contains(v, " * changed ─╯") {
@@ -211,7 +211,7 @@ func TestAdd(t *testing.T) {
 		t.Errorf("result %v, keys of x1 %s", r, keysIn(m, "t0", "x1"))
 	}
 	m, _ = press(m, append(downs(2), letter('a'))...)
-	if m.Capturing() || !strings.Contains(ansi.Strip(m.View()), " x2 takes two keys, one each way: enter sets them ─╯") {
+	if m.Capturing() || !strings.Contains(ansi.Strip(m.View()), " x2 takes two keys, one each way: ↵ sets them ─╯") {
 		t.Errorf("a on x2: capturing %v\n%s", m.Capturing(), ansi.Strip(m.View()))
 	}
 }
@@ -282,7 +282,7 @@ func TestAllBuiltin(t *testing.T) {
 	}
 	m, _ = press(m, enter, letter('z'), letter('D'))
 	v := ansi.Strip(m.View())
-	if !m.Asking() || !strings.Contains(v, "built-in keys") || !strings.Contains(v, "move keybindings.toml to keybindings.toml.bak and use the built-in keys?") {
+	if !m.Asking() || !strings.Contains(v, "built-in keys") || !strings.Contains(v, "move keybindings.toml to keybindings.toml.bak and use the built-in") { // the popup is as wide as its keys: the end of the question is cut with …
 		t.Fatalf("D: asking %v\n%s", m.Asking(), v)
 	}
 	m, r := press(m, letter('x'), letter('n'))

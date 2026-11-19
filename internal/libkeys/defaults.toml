@@ -15,7 +15,7 @@ list = [
 
 # the selection keys of a MarkerList with SelectionEnabled
 select = [
-    { action = "select", keys = ["space"], display = "space", label = ["select"], help = "select" },
+    { action = "select", keys = ["space"], label = ["select"], help = "select" },
     { action = "select_extend", keys = ["shift+down", "shift+up"], label = ["extend selection"], help = "select down, up" },
     { action = "clear_selection", keys = ["esc"], label = ["clear selection"], help = "clear the selection" },
 ]
@@ -25,13 +25,13 @@ select = [
 # another while the search or input line has the keyboard (search_done,
 # line_cancel); the actions of the two states may share a key (MayShareKey).
 editlist = [
-    { action = "toggle", keys = ["space"], display = "space", label = ["toggle"], help = "toggle" },
+    { action = "toggle", keys = ["space"], label = ["toggle"], help = "toggle" },
     { action = "move_entry", keys = ["ctrl+down", "ctrl+up"], label = ["move"], help = "move the entry" },
     { action = "search", keys = ["/"], label = ["search"], help = "search" },
     { action = "create", keys = ["c"], label = ["new"], help = "new" },
-    { action = "apply", keys = ["enter"], display = "enter", label = ["apply"], help = "apply" },
+    { action = "apply", keys = ["enter"], label = ["apply"], help = "apply" },
     { action = "cancel", keys = ["esc"], label = ["cancel"], help = "cancel" },
-    { action = "search_done", keys = ["enter"], display = "enter", label = ["end search"], help = "end the search" },
+    { action = "search_done", keys = ["enter"], label = ["end search"], help = "end the search" },
     { action = "line_cancel", keys = ["esc"], label = ["end search"], help = "end the search" },
 ]
 
@@ -39,7 +39,7 @@ editlist = [
 # question and capture_cancel while keys are taken, three states that never act
 # together (MayShareKey).
 keyedit = [
-    { action = "set", keys = ["enter"], display = "enter", label = ["set"], help = "set the row's keys" },
+    { action = "set", keys = ["enter"], label = ["set"], help = "set the row's keys" },
     { action = "add", keys = ["a"], label = ["add"], help = "add a key to the row" },
     { action = "builtin", keys = ["d", "delete"], display = "d", label = ["built-in"], help = "the row's built-in keys" },
     { action = "all_builtin", keys = ["D"], label = ["all built-in"], help = "all built-in keys" },
@@ -57,7 +57,7 @@ sortbar = [
     { action = "leave", keys = ["down", "up"], label = ["leave"], help = "leave the bar" },
     { action = "cursor", keys = ["right", "left"], label = ["cursor"], help = "move the cursor" },
     { action = "cursor", keys = ["l", "h"], help = "move the cursor" },
-    { action = "flip", keys = ["enter"], display = "enter", label = ["flip ↑↓"], help = "flip ↑↓" },
+    { action = "flip", keys = ["enter"], label = ["flip ↑↓"], help = "flip ↑↓" },
     { action = "move_entry", keys = ["ctrl+right", "ctrl+left"], label = ["move entry"], help = "move the entry" },
 ]
 
