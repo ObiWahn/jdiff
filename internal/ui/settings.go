@@ -17,6 +17,7 @@ import (
 	"jdiff/internal/keymap"
 	"jdiff/internal/keys"
 	"jdiff/internal/overlay"
+	"jdiff/internal/popup"
 	"jdiff/internal/termsafe"
 )
 
@@ -177,6 +178,7 @@ type SettingsPopup struct {
 	input      *lineInput // while it asks for the number of the option, or a pattern of hide
 	inputErr   string     // why the number or pattern typed is none
 	hide       hidePopup
+	inputBox   popup.Box     // of the line, held: its title is the option's, set when drawn
 	dialog     keyedit.Model // the keys dialog, made when it opens
 	keymapOpen bool
 }
@@ -242,12 +244,16 @@ func rowsOf(rows []keymap.Row, action string) []keymap.Row {
 
 // WithSettings returns m with the settings popup.
 func WithSettings(cfg *config.Config, m tea.Model) *SettingsPopup {
-	return &SettingsPopup{Model: m, cfg: cfg, options: settingOptions(cfg.Keys),
-		listPopup: newListPopup(cfg, keys.SettingsPopup), hide: hidePopup{listPopup: newListPopup(cfg, keys.IgnoredHide)}}
+	return &SettingsPopup{Model: m, cfg: cfg, options: settingOptions(cfg.Keys), inputBox: keyBox(cfg.Keys, keys.InputLine, ""),
+		listPopup: newListPopup(cfg, keys.SettingsPopup, "settings"), hide: hidePopup{listPopup: newListPopup(cfg, keys.IgnoredHide, "ignored_hide")}}
 }
 
 func (p *SettingsPopup) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case keysChangedMsg:
+		p.setKeys(p.cfg.Keys)
+		p.hide.setKeys(p.cfg.Keys)
+		p.inputBox = p.inputBox.SetKeys(p.cfg.Keys.View(keys.InputLine))
 	case tea.WindowSizeMsg:
 		p.width, p.height = msg.Width, msg.Height
 		p.hide.width, p.hide.height = msg.Width, msg.Height
@@ -514,13 +520,11 @@ func (p *SettingsPopup) frame() string {
 	}
 	t := p.cfg.Theme
 	p.sync()
-	km := p.cfg.Keys
-	view := p.draw(t, base, keyBox(km, keys.SettingsPopup, "settings").SetMsg(p.msg), "")
+	view := p.draw(t, base, p.msg, "")
 	name := strings.ReplaceAll(p.options[p.at()].action, "_", " ")
 	if p.hide.open {
 		p.syncHide()
-		b := keyBox(km, keys.IgnoredHide, "ignored_hide").SetMsg(p.hide.msg)
-		view, name = p.hide.draw(t, view, b, "none: ignored files all show; a adds a pattern"), "ignored_hide pattern"
+		view, name = p.hide.draw(t, view, p.hide.msg, "none: ignored files all show; a adds a pattern"), "ignored_hide pattern"
 	}
 	if p.keymapOpen {
 		view = overlay.Center(view, p.dialog.View(), geom.Size{W: p.width, H: strings.Count(view, "\n") + 1})
@@ -528,8 +532,7 @@ func (p *SettingsPopup) frame() string {
 	if p.input == nil {
 		return view
 	}
-	b := keyBox(km, keys.InputLine, name)
-	return inputPopup(p.width, b, termsafe.Text(p.input.text), p.inputErr, true).over(t, view, p.width)
+	return inputPopup(p.width, p.inputBox.SetTitle(name), termsafe.Text(p.input.text), p.inputErr, true).over(t, view, p.width)
 }
 
 // newDialog returns the keys dialog on the keys that apply now: it saves and

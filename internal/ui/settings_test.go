@@ -1223,3 +1223,48 @@ func TestKeysChangedInSettingsReachTheHelp(t *testing.T) {
 		t.Errorf("after the reset: %q", b)
 	}
 }
+
+// The marks, settings and ignored lists and the line of a setting hold their
+// boxes: a change of keys reaches the border with keysChangedMsg, not before.
+func TestListPopupsHoldBoxes(t *testing.T) {
+	cases := []struct {
+		name, page, table, action string // the border's title, the page, the table and an action of its keys
+		open                      func(p *SettingsPopup, m *MarksPopup)
+		frame                     func(p *SettingsPopup, m *MarksPopup) string
+		old, new                  string // the border's keys before and after: the close, or the cancel
+	}{
+		{"marks", keys.MarksPopup, "marks_popup", "delete",
+			func(_ *SettingsPopup, m *MarksPopup) { m.open = true },
+			func(_ *SettingsPopup, m *MarksPopup) string { return m.frame() }, "d/del delete", "x delete"},
+		{"settings", keys.SettingsPopup, "settings_popup", "toggle",
+			func(p *SettingsPopup, _ *MarksPopup) { p.open = true },
+			func(p *SettingsPopup, _ *MarksPopup) string { return p.frame() }, "↵/spc toggle", "x toggle"},
+		{"ignored_hide", keys.IgnoredHide, "ignored_hide", "add",
+			func(p *SettingsPopup, _ *MarksPopup) { p.open, p.hide.open = true, true },
+			func(p *SettingsPopup, _ *MarksPopup) string { return p.frame() }, "a add", "x add"},
+		{"the line of a setting", keys.InputLine, "input_line", "cancel",
+			func(p *SettingsPopup, _ *MarksPopup) { p.open, p.input = true, &lineInput{} },
+			func(p *SettingsPopup, _ *MarksPopup) string { return p.frame() }, "esc cancel", "x cancel"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			cfg := config.Default()
+			marks := WithMarks(cfg, newTestDiff())
+			set := WithSettings(cfg, marks)
+			set.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+			c.open(set, marks)
+			km, problems := keys.Builtin().WithUser(c.table + " = [\n    { action = \"" + c.action + "\", keys = [\"x\"] },\n]\n")
+			if len(problems) != 0 {
+				t.Fatal(problems)
+			}
+			cfg.Keys = &keys.Map{Keymap: km}
+			if v := ansi.Strip(c.frame(set, marks)); !strings.Contains(v, c.old) {
+				t.Errorf("before the message the box keeps its keys:\n%s", v)
+			}
+			set.Update(keysChangedMsg{}) // goes on to the marks below
+			if v := ansi.Strip(c.frame(set, marks)); !strings.Contains(v, c.new) || strings.Contains(v, c.old) {
+				t.Errorf("after the message the border shows the new keys:\n%s", v)
+			}
+		})
+	}
+}

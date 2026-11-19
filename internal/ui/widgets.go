@@ -253,15 +253,19 @@ const listIndent = 2
 
 // listPopup is the state of a popup that lists items with a cursor, so that
 // such popups move and look the same: a list of the rows, which keeps the
-// cursor and the scrolling and takes its keys from the popup's page.
+// cursor and the scrolling and takes its keys from the popup's page. It holds
+// the popup's box, which gets the new keys with setKeys.
 type listPopup struct {
 	list          listview.ScrollList[string]
+	box           popup.Box
+	page          string
 	width, height int
 }
 
-// newListPopup returns the list of a popup whose keys are on page: the cursor
-// and the arrows for the rows out of view, in the colors of the theme.
-func newListPopup(cfg *config.Config, page string) listPopup {
+// newListPopup returns the list of a popup titled title whose keys are on
+// page: the cursor and the arrows for the rows out of view, in the colors of
+// the theme.
+func newListPopup(cfg *config.Config, page, title string) listPopup {
 	t := cfg.Theme
 	more := func(arrow string) func(int) string {
 		return func(n int) string { return fmt.Sprintf("  %s %d more", arrow, n) }
@@ -271,7 +275,14 @@ func newListPopup(cfg *config.Config, page string) listPopup {
 	lc.Cursor = listview.MarkerConfig{Glyph: "▶ ", Style: t.CursorArrow}
 	lc.IndicatorStyle = t.More
 	lc.Indicators = listview.Indicators{Above: more("↑"), Below: more("↓")}
-	return listPopup{list: listview.NewScrollList(lc).Focus()}
+	return listPopup{list: listview.NewScrollList(lc).Focus(), box: keyBox(cfg.Keys, page, title), page: page}
+}
+
+// setKeys gives the box and the list the keys of km, as the user changed them.
+func (p *listPopup) setKeys(km *keys.Map) {
+	v := km.View(p.page)
+	p.box = p.box.SetKeys(v)
+	p.list = p.list.SetKeys(v)
 }
 
 // setRows gives the list its rows and fits its height to the room: all of
@@ -288,10 +299,11 @@ func (p *listPopup) moveBy(delta int) {
 	p.list = p.list.MoveTo(max(min(p.list.Cursor()+delta, p.list.Len()-1), 0))
 }
 
-// draw draws the popup over base, in box b: the list, or empty as a hint when
-// there are no rows. It is as wide as the widest row and the frame need, up to
-// the width of the screen.
-func (p *listPopup) draw(t *theme.Theme, base string, b popup.Box, empty string) string {
+// draw draws the popup over base, in its box with the message msg in its bottom
+// border: the list, or empty as a hint when there are no rows. It is as wide
+// as the widest row and the frame need, up to the width of the screen.
+func (p *listPopup) draw(t *theme.Theme, base, msg, empty string) string {
+	b := p.box.SetMsg(msg)
 	b.Styles = popupStyles(t)
 	room := popupRoom(p.width, p.height)
 	if p.list.Len() == 0 {

@@ -123,11 +123,13 @@ type MarksPopup struct {
 
 // WithMarks returns m with the marks popup.
 func WithMarks(cfg *config.Config, m tea.Model) *MarksPopup {
-	return &MarksPopup{Model: m, cfg: cfg, listPopup: newListPopup(cfg, keys.MarksPopup)}
+	return &MarksPopup{Model: m, cfg: cfg, listPopup: newListPopup(cfg, keys.MarksPopup, "marks")}
 }
 
 func (p *MarksPopup) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case keysChangedMsg:
+		p.setKeys(p.cfg.Keys)
 	case tea.WindowSizeMsg:
 		p.width, p.height = msg.Width, msg.Height
 		p.sync()
@@ -200,6 +202,5 @@ func (p *MarksPopup) frame() string {
 	}
 	t := p.cfg.Theme
 	p.sync()
-	b := keyBox(p.cfg.Keys, keys.MarksPopup, "marks").SetMsg(p.msg)
-	return p.draw(t, base, b, "no marks: m and a letter sets one")
+	return p.draw(t, base, p.msg, "no marks: m and a letter sets one")
 }

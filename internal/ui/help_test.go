@@ -253,7 +253,7 @@ func TestHelpScrollSweep(t *testing.T) {
 // widest row, with border and padding.
 // helpBoxWidth is the width of the popup of h, borders included.
 func helpBoxWidth(h *Help) int {
-	return h.box.Layout(geom.Size{W: lipgloss.Width(strings.Join(h.rows, "\n")) + listIndent}, h.room()).Outer.W
+	return h.lp.box.Layout(geom.Size{W: lipgloss.Width(strings.Join(h.rows, "\n")) + listIndent}, h.room()).Outer.W
 }
 
 func TestHelpWrapsSweep(t *testing.T) {

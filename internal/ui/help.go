@@ -11,7 +11,6 @@ import (
 	"jdiff/internal/config"
 	"jdiff/internal/geom"
 	"jdiff/internal/keys"
-	"jdiff/internal/popup"
 )
 
 // binding is a key and what it does; a binding without key is a heading. Its
@@ -51,7 +50,6 @@ type Help struct {
 	cfg           *config.Config
 	lines         []binding // of cfg.Keys, again on each opening: the settings change them
 	rows          []string  // the lines drawn, wrapped to the width while open
-	box           popup.Box // held, given the new keys when they change (keysChangedMsg)
 	open          bool
 	lp            listPopup // the rows, scrolled by its list
 	width, height int
@@ -62,15 +60,13 @@ func WithHelp(cfg *config.Config, m tea.Model) *Help {
 	// The cursor shows: a list scrolls only when its cursor reaches an edge, so a
 	// hidden one makes the first keys do nothing. It hides again when the list
 	// can hide it and still scroll (todo/scrolllist-hidden-cursor.md of the notes).
-	lp := newListPopup(cfg, keys.HelpPopup)
-	return &Help{Model: m, cfg: cfg, lines: helpLines(cfg.Keys), box: keyBox(cfg.Keys, keys.HelpPopup, "keys"), lp: lp}
+	return &Help{Model: m, cfg: cfg, lines: helpLines(cfg.Keys), lp: newListPopup(cfg, keys.HelpPopup, "keys")}
 }
 
 func (h *Help) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case keysChangedMsg:
-		h.box = h.box.SetKeys(h.cfg.Keys.View(keys.HelpPopup))
-		h.lp.list = h.lp.list.SetKeys(h.cfg.Keys.View(keys.HelpPopup))
+		h.lp.setKeys(h.cfg.Keys)
 	case tea.WindowSizeMsg:
 		h.width, h.height = msg.Width, msg.Height
 		h.lp.width, h.lp.height = msg.Width, msg.Height
@@ -153,7 +149,7 @@ func (h *Help) wrap() {
 	for _, b := range h.lines {
 		keyW = max(keyW, ansi.StringWidth(shownKeys(b.key)))
 	}
-	inner := h.box.InnerWidth(h.width) - listIndent // the rows wrap inside the frame, after the indent of the list
+	inner := h.lp.box.InnerWidth(h.width) - listIndent // the rows wrap inside the frame, after the indent of the list
 	h.rows = nil
 	for _, b := range h.lines {
 		switch {
@@ -195,5 +191,5 @@ func (h *Help) frame() string {
 		return base
 	}
 	t := h.cfg.Theme
-	return h.lp.draw(t, base, h.box, "")
+	return h.lp.draw(t, base, "", "")
 }
