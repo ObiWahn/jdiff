@@ -375,11 +375,10 @@ func (r *Readme) withWebAddress(frame string) string {
 		}
 		x += ansi.StringWidth(s.text)
 	}
-	text := termsafe.Text(target)
 	f := popup.Frame{Styles: popupStyles(r.cfg.Theme)} // no keys: it closes when the cursor leaves the link
-	l := f.Layout(geom.Size{W: lipgloss.Width(text), H: 1}, geom.Size{W: r.width})
-	x = max(min(x, r.width-l.Outer.W), 0)
-	return overlay.At(frame, f.Render(text, l), geom.Pos{X: x, Y: y}, geom.Size{W: r.width, H: strings.Count(frame, "\n") + 1})
+	box := f.View(termsafe.Text(target), geom.Size{W: r.width})
+	x = max(min(x, r.width-lipgloss.Width(box)), 0)
+	return overlay.At(frame, box, geom.Pos{X: x, Y: y}, geom.Size{W: r.width, H: strings.Count(frame, "\n") + 1})
 }
 
 // drawLine draws l in the styles of its pieces, the selected link in the

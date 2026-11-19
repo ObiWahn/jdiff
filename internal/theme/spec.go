@@ -49,6 +49,7 @@ type Spec struct {
 	AnchorStyle             *string `toml:"anchor-style" git:"jdiff"`
 	PendingStyle            *string `toml:"pending-style" git:"jdiff"`
 	CursorStyle             *string `toml:"cursor-style" git:"jdiff"`
+	CursorArrowStyle        *string `toml:"cursor-arrow-style" git:"jdiff"` // the ▶ before the selected row of a popup's list
 	FileBarStyle            *string `toml:"file-bar-style" git:"jdiff"`
 	CommitBarStyle          *string `toml:"commit-bar-style" git:"jdiff"`
 	CommitHashStyle         *string `toml:"commit-hash-style" git:"jdiff"`
@@ -131,9 +132,10 @@ func Builtin() Spec {
 		FileModifiedLabel:     str(""),
 		FileRenamedLabel:      str("renamed:"),
 
-		AnchorStyle:  str("yellow bold"),
-		PendingStyle: str("magenta bold"),
-		CursorStyle:  str("reverse bold"),
+		AnchorStyle:      str("yellow bold"),
+		PendingStyle:     str("magenta bold"),
+		CursorStyle:      str("reverse bold"),
+		CursorArrowStyle: str("bold bright-blue"),
 		// Bars with a background, so file and commit borders stand out.
 		FileBarStyle:    str("bold bright-white blue"),
 		CommitBarStyle:  str("bold black yellow"),

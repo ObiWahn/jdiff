@@ -136,6 +136,7 @@ popup = [
     { action = "quit", keys = ["ctrl+c"], help = "quit" },
     { action = "move", keys = ["down", "up"], help = "move down, up" },
     { action = "move", keys = ["j", "k"], help = "move down, up" },
+    { action = "page", keys = ["pgdown", "pgup"], help = "page down, up" },
 ]
 help_popup = [
     { action = "close", keys = ["esc", "q", "?"], label = ["close"], help = "close the help" },
@@ -163,7 +164,6 @@ keys_popup = [
     { action = "yes", keys = ["y"], label = ["yes"], help = "answer the question of all_builtin with yes: the file is moved away" },
     { action = "no", keys = ["n", "esc"], label = ["no"], help = "answer the question with no" },
     { action = "capture_cancel", keys = ["esc"], label = ["cancel"], help = "cancel; every other key is taken" },
-    { action = "page", keys = ["pgdown", "pgup"], help = "page down, up" },
 ]
 input_line = [
     { action = "done", keys = ["enter"], label = ["set"], help = "take what is typed" },

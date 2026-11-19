@@ -95,8 +95,8 @@ func TestSettingsOptions(t *testing.T) {
 		s.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 		was := *o.setting(cfg)
 		pressRoot(s, "o", o.key)
-		if *o.setting(cfg) == was || !s.open || s.cursor != i {
-			t.Errorf("%s: value %v (was %v), open %v, cursor %d; want it flipped, open, on %d", o.key, *o.setting(cfg), was, s.open, s.cursor, i)
+		if *o.setting(cfg) == was || !s.open || s.at() != i {
+			t.Errorf("%s: value %v (was %v), open %v, cursor %d; want it flipped, open, on %d", o.key, *o.setting(cfg), was, s.open, s.at(), i)
 		}
 		data, err := os.ReadFile(filepath.Join(dir, "state.toml"))
 		if err != nil {
@@ -122,18 +122,18 @@ func TestSettingsMoveAndClose(t *testing.T) {
 	s := WithSettings(d.cfg, d)
 	s.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 	pressRoot(s, "o", "j", "j", "k")
-	if s.cursor != 1 || d.cursor != 0 {
-		t.Errorf("j j k: popup cursor %d, want 1; list cursor %d, want 0: keys must not reach the page", s.cursor, d.cursor)
+	if s.at() != 1 || d.cursor != 0 {
+		t.Errorf("j j k: popup cursor %d, want 1; list cursor %d, want 0: keys must not reach the page", s.at(), d.cursor)
 	}
 	pressRoot(s, "k", "k", "k")
-	if s.cursor != 0 {
-		t.Errorf("past the first option: cursor %d", s.cursor)
+	if s.at() != 0 {
+		t.Errorf("past the first option: cursor %d", s.at())
 	}
 	for range len(settingOptions(keys.Builtin())) + 3 {
 		pressRoot(s, "j")
 	}
-	if s.cursor != len(settingOptions(keys.Builtin()))-1 {
-		t.Errorf("past the last option: cursor %d", s.cursor)
+	if s.at() != len(settingOptions(keys.Builtin()))-1 {
+		t.Errorf("past the last option: cursor %d", s.at())
 	}
 	pressRoot(s, "esc")
 	for _, k := range []string{"o", "f8", "esc", "q"} {
@@ -275,9 +275,9 @@ func TestSettingsPopupSweep(t *testing.T) {
 					t.Fatalf("step %d: %d rows, want %d: %q", step, len(got), rows, got)
 				}
 				// The states are padded to the widest, a number.
-				cursorOption := regexp.MustCompile(`\] +` + regexp.QuoteMeta(settingOptions(keys.Builtin())[s.cursor].key) + ` `)
+				cursorOption := regexp.MustCompile(`\] +` + regexp.QuoteMeta(settingOptions(keys.Builtin())[s.at()].key) + ` `)
 				if !cursorOption.MatchString(strings.Join(got, "\n")) {
-					t.Fatalf("step %d: option %d out of view: %q", step, s.cursor, got)
+					t.Fatalf("step %d: option %d out of view: %q", step, s.at(), got)
 				}
 			}
 			check(0)
@@ -347,8 +347,8 @@ func TestSettingsIgnoredHide(t *testing.T) {
 	pressRoot(s, "a")
 	s.Update(tea.PasteMsg{Content: "^x0/$"})
 	pressRoot(s, "enter")
-	if s.input != nil || len(cfg.IgnoredHide) != n+1 || cfg.IgnoredHide[n] != "^x0/$" || s.hide.cursor != n || *relists != 1 {
-		t.Fatalf("a ^x0/$: input %v, %q, cursor %d, %d relists", s.input, cfg.IgnoredHide, s.hide.cursor, *relists)
+	if s.input != nil || len(cfg.IgnoredHide) != n+1 || cfg.IgnoredHide[n] != "^x0/$" || s.hide.at() != n || *relists != 1 {
+		t.Fatalf("a ^x0/$: input %v, %q, cursor %d, %d relists", s.input, cfg.IgnoredHide, s.hide.at(), *relists)
 	}
 	if !strings.Contains(saved(), "    '^x0/$',\n]") || !cfg.IgnoredHidden("x0/") {
 		t.Errorf("^x0/$ not saved or not used:\n%s", saved())
@@ -382,8 +382,8 @@ func TestSettingsIgnoredHide(t *testing.T) {
 	}
 
 	pressRoot(s, "d")
-	if len(cfg.IgnoredHide) != n || s.hide.cursor != n-1 || *relists != 3 || strings.Contains(saved(), "x1") {
-		t.Errorf("d: %d patterns, cursor %d, %d relists:\n%s", len(cfg.IgnoredHide), s.hide.cursor, *relists, saved())
+	if len(cfg.IgnoredHide) != n || s.hide.at() != n-1 || *relists != 3 || strings.Contains(saved(), "x1") {
+		t.Errorf("d: %d patterns, cursor %d, %d relists:\n%s", len(cfg.IgnoredHide), s.hide.at(), *relists, saved())
 	}
 	for range n {
 		pressRoot(s, "delete")
@@ -440,7 +440,7 @@ func TestSettingsIgnoredHideSweep(t *testing.T) {
 				if line := rawText(view, 40); line != "" {
 					t.Fatalf("%s, %s: line too wide: %q", what, k, line)
 				}
-				return checkShown(t, what+", "+k, popupRows(view), h, n, s.hide.cursor, shown, index)
+				return checkListShown(t, what+", "+k, popupRows(view), h, n, s.hide.at(), shown, index)
 			}
 			shown := check("", nil)
 			for _, k := range append(slices.Repeat([]string{"j"}, n), slices.Repeat([]string{"k"}, n)...) {

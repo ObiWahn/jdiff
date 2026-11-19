@@ -14,6 +14,7 @@ import (
 
 	"jdiff/internal/keyedit"
 	"jdiff/internal/keymap"
+	"jdiff/internal/listview"
 )
 
 // BuiltinText is the built-in keybindings.toml.
@@ -93,7 +94,11 @@ var PopupActions = map[string][]string{
 // page: the keys dialog, whose borders, question and capture are its own. A
 // bubble panics in New without them, so the built-in file must have them.
 var BubbleActions = map[string][]string{
-	KeysPopup: keyedit.Actions,
+	KeysPopup:     keyedit.Actions,
+	HelpPopup:     listview.NavActions,
+	MarksPopup:    listview.NavActions,
+	SettingsPopup: listview.NavActions,
+	IgnoredHide:   listview.NavActions,
 }
 
 // popupProblems returns the actions of PopupActions and BubbleActions that km

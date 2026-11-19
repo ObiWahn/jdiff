@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"jdiff/internal/config"
@@ -1088,7 +1089,7 @@ func TestPopupFrame(t *testing.T) {
 	th := l.cfg.Theme
 	b := keyBox(l.cfg.Keys, keys.MarksPopup, "marks", "jump", "close")
 	lines := []string{"m0", "m1"}
-	size := geom.Size{W: wantWidth(lines, 0), H: len(lines)}
+	size := geom.Size{W: lipgloss.Width(strings.Join(lines, "\n")), H: len(lines)}
 	p := popupBox{b, lines, size, geom.Size{W: 80}}
 	want := "╭─ marks ─ ↵ jump · esc/q close ─╮\n│ m0" + strings.Repeat(" ", 28) + " │\n│ m1" + strings.Repeat(" ", 28) + " │\n╰" + strings.Repeat("─", 32) + "╯"
 	if got := ansi.Strip(p.drawn(th)); got != want {

@@ -122,14 +122,20 @@ type MarksPopup struct {
 }
 
 // WithMarks returns m with the marks popup.
-func WithMarks(cfg *config.Config, m tea.Model) *MarksPopup { return &MarksPopup{Model: m, cfg: cfg} }
+func WithMarks(cfg *config.Config, m tea.Model) *MarksPopup {
+	return &MarksPopup{Model: m, cfg: cfg, listPopup: newListPopup(cfg, keys.MarksPopup)}
+}
 
 func (p *MarksPopup) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		p.width, p.height = msg.Width, msg.Height
-		p.move(0)
+		p.sync()
 	case tea.KeyPressMsg:
+		if p.open {
+			p.sync()
+			p.list, _ = p.list.Update(msg) // moves the cursor
+		}
 		if cmd, ok := popupKeys(p.cfg.Keys, msg, p.open, "marks", p.key); ok {
 			return p, cmd
 		}
@@ -141,7 +147,8 @@ func (p *MarksPopup) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // key handles k in the popup, or opens it on \\.
 func (p *MarksPopup) key(k string) tea.Cmd {
 	if !p.open {
-		p.open, p.cursor, p.top, p.msg = true, 0, 0, ""
+		p.open, p.msg = true, ""
+		p.list = p.list.Reset()
 		return nil
 	}
 	if cmd, ok := popupNav(p.cfg.Keys, k, keys.MarksPopup, "marks", &p.open, p.move); ok {
@@ -150,25 +157,39 @@ func (p *MarksPopup) key(k string) tea.Cmd {
 	marks := p.cfg.Marks()
 	switch p.cfg.Keys.Key(keys.MarksPopup, k).Action {
 	case "delete":
-		if p.cursor < len(marks) {
-			if err := p.cfg.DeleteMark(marks[p.cursor].Letter); err != nil {
+		if p.at() < len(marks) {
+			if err := p.cfg.DeleteMark(marks[p.at()].Letter); err != nil {
 				p.msg = "marks: " + err.Error()
 			}
-			p.move(0)
+			p.sync()
 		}
 	case "jump":
-		if p.cursor < len(marks) {
+		if p.at() < len(marks) {
 			// Jump as the key of jump, ', and the letter do on the page.
 			p.open = false
 			p.Model.Update(runeKey(keyPress(p.cfg.Keys.Row("jump").Keys[0])))
-			_, cmd := p.Model.Update(runeKey(marks[p.cursor].Letter))
+			_, cmd := p.Model.Update(runeKey(marks[p.at()].Letter))
 			return cmd
 		}
 	}
 	return nil
 }
 
-func (p *MarksPopup) move(delta int) { p.moveIn(delta, len(p.cfg.Marks())) }
+// move does nothing: the list moves its cursor itself, on the keys of its page.
+func (p *MarksPopup) move(int) {}
+
+// rows returns the lines of the marks.
+func (p *MarksPopup) rows() []string {
+	marks := p.cfg.Marks()
+	all := make([]string, len(marks))
+	for i, mk := range marks {
+		all[i] = fmt.Sprintf(" %s  %s:%d  %s ", mk.Letter, termsafe.Text(mk.Path), mk.Line, termsafe.Text(strings.TrimSpace(mk.Text)))
+	}
+	return all
+}
+
+// sync gives the list the lines of the marks, as they are now.
+func (p *MarksPopup) sync() { p.setRows(p.rows()) }
 
 func (p *MarksPopup) View() tea.View { return tea.NewView(p.frame()) }
 
@@ -178,11 +199,7 @@ func (p *MarksPopup) frame() string {
 		return base
 	}
 	t := p.cfg.Theme
-	marks := p.cfg.Marks()
-	all := make([]string, len(marks))
-	for i, mk := range marks {
-		all[i] = fmt.Sprintf(" %s  %s:%d  %s ", mk.Letter, termsafe.Text(mk.Path), mk.Line, termsafe.Text(strings.TrimSpace(mk.Text)))
-	}
+	p.sync()
 	b := keyBox(p.cfg.Keys, keys.MarksPopup, "marks").SetMsg(p.msg)
-	return p.draw(t, base, b, all, "no marks: m and a letter sets one")
+	return p.draw(t, base, b, "no marks: m and a letter sets one")
 }

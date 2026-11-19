@@ -236,6 +236,18 @@ func TestMoreStyle(t *testing.T) {
 	}
 }
 
+// The arrow before the selected row of a popup's list is bold bright blue, as
+// the cursor of the other applications of its kind; a theme sets its own.
+func TestCursorArrowStyle(t *testing.T) {
+	if th := Default(); th.CursorArrow.GetForeground() != lipgloss.Color("12") || !th.CursorArrow.GetBold() {
+		t.Errorf("cursor arrow %v bold %v, want bright blue bold", th.CursorArrow.GetForeground(), th.CursorArrow.GetBold())
+	}
+	th := Resolve(FromGit(Config{"jdiff.cursor-arrow-style": "bright-white"}, nil))
+	if th.CursorArrow.GetForeground() != lipgloss.Color("15") || th.CursorArrow.GetBold() {
+		t.Errorf("jdiff.cursor-arrow-style: %v bold %v, want bright white, not bold", th.CursorArrow.GetForeground(), th.CursorArrow.GetBold())
+	}
+}
+
 // The styles of --readme: headings and code follow the styles they fall back
 // to, also those a theme sets, unless set themselves; links are bright blue
 // and bold, as browsers draw them.

@@ -13,6 +13,7 @@ import (
 	"jdiff/internal/geom"
 	"jdiff/internal/keymap"
 	"jdiff/internal/keys"
+	"jdiff/internal/listview"
 	"jdiff/internal/overlay"
 	"jdiff/internal/popup"
 	"jdiff/internal/termsafe"
@@ -244,46 +245,61 @@ func fitRows(n int, room geom.Size) int {
 	return min(n, (popup.Frame{}).InnerHeight(room.H))
 }
 
-// wantWidth is the width a popup asks for to show lines: the widest of them,
-// at least least columns.
-func wantWidth(lines []string, least int) int {
-	return max(least, lipgloss.Width(strings.Join(lines, "\n")))
-}
-
 // emptyListWidth is the least width of the line of a listPopup without items.
 const emptyListWidth = 40
 
+// listIndent is the width of the cursor and of the indent of the other rows of a listPopup.
+const listIndent = 2
+
 // listPopup is the state of a popup that lists items with a cursor, so that
-// such popups move and look the same.
+// such popups move and look the same: a list of the rows, which keeps the
+// cursor and the scrolling and takes its keys from the popup's page.
 type listPopup struct {
-	cursor, top   int // the selected item, the first one shown
+	list          listview.ScrollList[string]
 	width, height int
 }
 
-// moveIn moves the cursor by delta among n items.
-func (p *listPopup) moveIn(delta, n int) {
-	p.cursor = max(min(p.cursor+delta, n-1), 0)
-	p.top = windowAround(p.cursor, p.top, fitRows(n, popupRoom(p.width, p.height)), n).first
+// newListPopup returns the list of a popup whose keys are on page: the cursor
+// and the arrows for the rows out of view, in the colors of the theme.
+func newListPopup(cfg *config.Config, page string) listPopup {
+	t := cfg.Theme
+	more := func(arrow string) func(int) string {
+		return func(n int) string { return fmt.Sprintf("  %s %d more", arrow, n) }
+	}
+	lc := listview.DefaultScrollListConfig[string]()
+	lc.Keys = cfg.Keys.View(page)
+	lc.Cursor = listview.MarkerConfig{Glyph: "▶ ", Style: t.CursorArrow}
+	lc.IndicatorStyle = t.More
+	lc.Indicators = listview.Indicators{Above: more("↑"), Below: more("↓")}
+	return listPopup{list: listview.NewScrollList(lc).Focus()}
 }
 
-// draw draws the popup over base, in box b: the items all in a box, the
-// selected one in the cursor style, or empty as a hint when there are none.
-// It is as wide as the items and the frame need, up to the width of the
-// screen.
-func (p *listPopup) draw(t *theme.Theme, base string, b popup.Box, all []string, empty string) string {
-	n := len(all)
+// setRows gives the list its rows and fits its height to the room: all of
+// them, or what the room leaves.
+func (p *listPopup) setRows(rows []string) {
+	p.list = p.list.SetItems(rows).SetViewH(fitRows(len(rows), popupRoom(p.width, p.height)))
+}
+
+// at returns the row the cursor is on.
+func (p *listPopup) at() int { return p.list.Cursor() }
+
+// moveBy moves the cursor by delta rows, to the ends at most.
+func (p *listPopup) moveBy(delta int) {
+	p.list = p.list.MoveTo(max(min(p.list.Cursor()+delta, p.list.Len()-1), 0))
+}
+
+// draw draws the popup over base, in box b: the list, or empty as a hint when
+// there are no rows. It is as wide as the widest row and the frame need, up to
+// the width of the screen.
+func (p *listPopup) draw(t *theme.Theme, base string, b popup.Box, empty string) string {
+	b.Styles = popupStyles(t)
 	room := popupRoom(p.width, p.height)
-	lines := windowAround(p.cursor, p.top, fitRows(n, room), n).rows(t, n, func(i int) string {
-		if i == p.cursor {
-			return t.Cursor.Render(all[i])
-		}
-		return all[i]
-	})
-	want := geom.Size{W: wantWidth(all, 0), H: len(lines)} // the width of all items: it keeps while the list scrolls
-	if n == 0 {
-		lines, want = []string{t.Hint.Render(empty)}, geom.Size{W: emptyListWidth, H: 1}
+	if p.list.Len() == 0 {
+		return centered(base, b.View(pad(t.Hint.Render(empty), emptyListWidth, lipgloss.NewStyle()), room), p.width)
 	}
-	return popupBox{b, lines, want, room}.over(t, base, p.width)
+	body := strings.TrimSuffix(p.list.View(), "\n")
+	want := geom.Size{W: lipgloss.Width(strings.Join(p.list.Items(), "\n")) + listIndent, H: lipgloss.Height(body)}
+	return centered(base, b.Render(body, b.Layout(want, room)), p.width)
 }
 
 // popupBox is a box drawn over the screen: its box, its lines, the content
@@ -326,9 +342,15 @@ func popupStyles(t *theme.Theme) popup.Styles {
 	return popup.Styles{Border: t.Decoration, Title: t.CommitHash, Hint: t.Hint, Msg: t.PopupMessage}
 }
 
+// centered draws popup, a drawn box, centered over base, which is width
+// columns wide.
+func centered(base, popup string, width int) string {
+	return overlay.Center(base, popup, geom.Size{W: width, H: strings.Count(base, "\n") + 1})
+}
+
 // over draws p centered over base, which is width columns wide.
 func (p popupBox) over(t *theme.Theme, base string, width int) string {
-	return overlay.Center(base, p.drawn(t), geom.Size{W: width, H: strings.Count(base, "\n") + 1})
+	return centered(base, p.drawn(t), width)
 }
 
 // at draws p over base, which is width columns wide, from column x of row y on.
@@ -473,7 +495,7 @@ func (w window) rows(t *theme.Theme, n int, line func(i int) string) []string {
 	return out
 }
 
-// moreRow renders the row of an arrow for hidden lines of a list or popup.
+// moreRow renders the row of an arrow for hidden lines of a list.
 func moreRow(t *theme.Theme, arrow string, hidden int) string {
 	return t.More.Render(fmt.Sprintf("  %s %d more", arrow, hidden))
 }

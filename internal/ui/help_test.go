@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"jdiff/internal/config"
@@ -46,23 +47,33 @@ func TestHelpPopup(t *testing.T) {
 
 func TestHelpScrolls(t *testing.T) {
 	h := WithHelp(config.Default(), newTestDiff())
-	h.Update(tea.WindowSizeMsg{Width: 80, Height: 12})
+	h.Update(tea.WindowSizeMsg{Width: 80, Height: 12}) // 8 rows in the popup
 	pressRoot(h, "?")
-	if !strings.Contains(ansi.Strip(h.frame()), " 1/") {
-		t.Fatalf("small help lacks its position:\n%s", ansi.Strip(h.frame()))
+	arrow := func(row, which string) bool { return strings.HasPrefix(row, "  "+which+" ") }
+	rows := popupRows(h.frame())
+	if len(rows) != 8 || arrow(rows[0], "↑") || !arrow(rows[7], "↓") {
+		t.Fatalf("at the top: want 8 rows, an arrow below and none above:\n%q", rows)
 	}
-	// From the top, j moves by two: line 1 would only stand behind an arrow.
-	pressRoot(h, "j")
-	if h.top != 2 || !strings.Contains(ansi.Strip(h.frame()), " 3/") {
-		t.Errorf("j: top %d", h.top)
+	if !strings.Contains(ansi.Strip(h.frame()), "▶") { // a list scrolls when its cursor does: it shows
+		t.Errorf("the help shows no cursor:\n%s", ansi.Strip(h.frame()))
 	}
-	pressRoot(h, "j")
-	if h.top != 3 {
-		t.Errorf("j j: top %d", h.top)
+	for range 20 { // a page is a row here: the list keeps rows around its cursor
+		pressRoot(h, "pgdown")
 	}
-	pressRoot(h, "end", "k", "k", "k")
-	if h.top != 0 {
-		t.Errorf("k past the top: top %d", h.top)
+	if rows = popupRows(h.frame()); !arrow(rows[0], "↑") || !arrow(rows[7], "↓") {
+		t.Errorf("after pgdown: want an arrow above and one below:\n%q", rows)
+	}
+	for range len(h.rows) {
+		pressRoot(h, "j")
+	}
+	if rows = popupRows(h.frame()); !arrow(rows[0], "↑") || arrow(rows[7], "↓") {
+		t.Errorf("at the end: want an arrow above and none below:\n%q", rows)
+	}
+	for range len(h.rows) {
+		pressRoot(h, "k")
+	}
+	if rows = popupRows(h.frame()); arrow(rows[0], "↑") || !arrow(rows[7], "↓") {
+		t.Errorf("back at the top: want an arrow below and none above:\n%q", rows)
 	}
 }
 
@@ -162,7 +173,10 @@ func TestNoViewOverflowsSweep(t *testing.T) {
 	}
 }
 
-func TestHelpArrowsSweep(t *testing.T) {
+// The help is a list: it shows its lines from the first row
+// the arrows say, as many as the room leaves, an arrow above and below for the
+// rows out of view; the rows add up to all the lines.
+func TestHelpScrollSweep(t *testing.T) {
 	t.Parallel() // a sweep: its own config and views, nothing shared
 	// At 80 columns long lines wrap, so rows are more than lines.
 	probe := WithHelp(config.Default(), newTestDiff())
@@ -173,8 +187,8 @@ func TestHelpArrowsSweep(t *testing.T) {
 		t.Fatalf("80 columns: %d rows of %d lines, none wrapped", n, len(probe.lines))
 	}
 	// The box has height-4 rows. Each of these sizes must stay: one and two
-	// rows (no arrows), three and four (the smallest with arrows), some,
-	// n-2, n-1 (an arrow hides two rows), n (all fit exactly) and n+1.
+	// rows, three and four (the smallest with arrows), some, n-2, n-1 (an
+	// arrow hides two rows), n (all fit exactly) and n+1.
 	for _, rows := range []int{1, 2, 3, 4, 12, n - 2, n - 1, n, n + 1} {
 		t.Run(fmt.Sprint("rows ", rows), func(t *testing.T) {
 			t.Parallel()
@@ -193,42 +207,39 @@ func TestHelpArrowsSweep(t *testing.T) {
 				}
 				got := popupRows(h.frame())
 				fail := func(why string) {
-					t.Fatalf("height %d, step %d, top %d: %s\n%q", height, step, h.top, why, got)
+					t.Fatalf("height %d, step %d: %s\n%q", height, step, why, got)
 				}
 				if len(got) != rows {
 					fail("not a full popup")
 				}
-				if h.top == 1 && rows >= 3 && n > rows {
-					fail("starts at line 1, behind an arrow")
-				}
 				var up, down int
-				hasUp := strings.HasPrefix(got[0], "  ↑ ")
-				hasDown := strings.HasPrefix(got[len(got)-1], "  ↓ ")
-				if hasUp {
-					fmt.Sscanf(got[0], "  ↑ %d more", &up)
+				var lines []string
+				for i, r := range got {
+					switch {
+					case strings.HasPrefix(r, "  ↑ ") && i == 0:
+						fmt.Sscanf(r, "  ↑ %d more", &up)
+					case strings.HasPrefix(r, "  ↓ ") && i == len(got)-1:
+						fmt.Sscanf(r, "  ↓ %d more", &down)
+					default:
+						lines = append(lines, r)
+					}
 				}
-				if hasDown {
-					fmt.Sscanf(got[len(got)-1], "  ↓ %d more", &down)
+				if (n <= rows) && (up > 0 || down > 0) {
+					fail("arrows though all lines fit")
 				}
-				shown := rows
-				if hasUp {
-					shown--
+				if rows < 3 {
+					continue // below three rows the list shows the cursor's row first
 				}
-				if hasDown {
-					shown--
+				if (up > 0 && up < 2) || (down > 0 && down < 2) {
+					fail("an arrow for a single line")
 				}
-				switch {
-				case (n <= rows || rows < 3) && (hasUp || hasDown):
-					fail("arrows though all lines fit, or in fewer than three rows")
-				case rows < 3:
-				case hasUp && (up != h.top || up < 2):
-					fail("the arrow above is wrong")
-				case !hasUp && h.top != 0:
-					fail("lines hidden above without an arrow")
-				case hasDown && (down != n-h.top-shown || down < 2):
-					fail("the arrow below is wrong")
-				case !hasDown && n > rows && h.top+shown != n:
-					fail("lines hidden below without an arrow")
+				if up+len(lines)+down != n {
+					fail("the arrows and the rows shown do not add up to all the lines")
+				}
+				for j, r := range lines {
+					if want := "  " + strings.TrimRight(ansi.Strip(h.rows[up+j]), " "); r != want {
+						fail(fmt.Sprintf("row %d is not line %d: %q", j, up+j, want))
+					}
 				}
 			}
 		})
@@ -242,7 +253,7 @@ func TestHelpArrowsSweep(t *testing.T) {
 // widest row, with border and padding.
 // helpBoxWidth is the width of the popup of h, borders included.
 func helpBoxWidth(h *Help) int {
-	return h.box.Layout(geom.Size{W: h.wide}, h.room()).Outer.W
+	return h.box.Layout(geom.Size{W: lipgloss.Width(strings.Join(h.rows, "\n")) + listIndent}, h.room()).Outer.W
 }
 
 func TestHelpWrapsSweep(t *testing.T) {
@@ -255,7 +266,7 @@ func TestHelpWrapsSweep(t *testing.T) {
 		keyW = max(keyW, ansi.StringWidth(shownKeys(b.key)))
 	}
 	noSpace := func(s string) string { return strings.Join(strings.Fields(s), "") }
-	for width := keyW + 9; width <= fits+1; width++ {
+	for width := keyW + 9 + listIndent; width <= fits+1; width++ { // the list indents the rows
 		t.Run(fmt.Sprint("width ", width), func(t *testing.T) {
 			t.Parallel()
 			h := WithHelp(config.Default(), newTestDiff())

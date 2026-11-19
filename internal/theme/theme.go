@@ -29,6 +29,7 @@ type Theme struct {
 	Hint       lipgloss.Style // status bar
 
 	Anchor, Pending, Cursor, Filler lipgloss.Style
+	CursorArrow                     lipgloss.Style // ▶ before the selected row of a popup's list
 	Whitespace                      lipgloss.Style // unchanged whitespace when shown
 	AddedFile                       lipgloss.Style // U I X: untracked, ignored, excluded files in the file list
 	Version                         lipgloss.Style // jdiff's version at the right end of the status bars
@@ -93,6 +94,7 @@ func Resolve(sp Spec) *Theme {
 	t.Anchor = r.style("anchor-style", sp.AnchorStyle, def.AnchorStyle)
 	t.Pending = r.style("pending-style", sp.PendingStyle, def.PendingStyle)
 	t.Cursor = r.style("cursor-style", sp.CursorStyle, def.CursorStyle)
+	t.CursorArrow = r.style("cursor-arrow-style", sp.CursorArrowStyle, def.CursorArrowStyle)
 	t.FileBar = r.style("file-bar-style", sp.FileBarStyle, def.FileBarStyle)
 	t.CommitBar = r.style("commit-bar-style", sp.CommitBarStyle, def.CommitBarStyle)
 	t.CommitHash = r.style("commit-hash-style", sp.CommitHashStyle, def.CommitHashStyle)

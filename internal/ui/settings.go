@@ -242,7 +242,8 @@ func rowsOf(rows []keymap.Row, action string) []keymap.Row {
 
 // WithSettings returns m with the settings popup.
 func WithSettings(cfg *config.Config, m tea.Model) *SettingsPopup {
-	return &SettingsPopup{Model: m, cfg: cfg, options: settingOptions(cfg.Keys)}
+	return &SettingsPopup{Model: m, cfg: cfg, options: settingOptions(cfg.Keys),
+		listPopup: newListPopup(cfg, keys.SettingsPopup), hide: hidePopup{listPopup: newListPopup(cfg, keys.IgnoredHide)}}
 }
 
 func (p *SettingsPopup) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -250,13 +251,14 @@ func (p *SettingsPopup) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		p.width, p.height = msg.Width, msg.Height
 		p.hide.width, p.hide.height = msg.Width, msg.Height
-		p.move(0)
-		p.moveHide(0)
+		p.sync()
+		p.syncHide()
 		if p.keymapOpen {
 			p.dialog = p.dialog.SetSize(popupRoom(p.width, p.height))
 		}
 	case askSettingsMsg:
-		p.open, p.cursor, p.top, p.msg = true, 0, 0, ""
+		p.open, p.msg = true, ""
+		p.list = p.list.Reset()
 		return p, nil
 	case toggleSettingMsg:
 		i := slices.IndexFunc(p.options, func(o settingOption) bool { return o.action == msg.action })
@@ -268,10 +270,14 @@ func (p *SettingsPopup) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case p.input != nil:
 			return p, p.editNumber(msg)
 		case p.hide.open:
+			p.syncHide()
+			p.hide.list, _ = p.hide.list.Update(msg) // moves the cursor
 			return p, p.hideKey(msg.String())
 		case p.keymapOpen:
 			return p, p.dialogKey(msg)
 		case p.open:
+			p.sync()
+			p.list, _ = p.list.Update(msg) // moves the cursor
 			return p, p.key(msg.String())
 		}
 	case tea.PasteMsg:
@@ -292,14 +298,14 @@ func (p *SettingsPopup) key(k string) tea.Cmd {
 	}
 	switch p.cfg.Keys.Key(keys.SettingsPopup, k).Action {
 	case "toggle":
-		return p.flip(p.options[p.cursor])
+		return p.flip(p.options[p.at()])
 	case "keys":
 		i := slices.IndexFunc(p.options, func(o settingOption) bool { return o.keymap })
-		p.move(i - p.cursor)
+		p.moveBy(i - p.at())
 		return p.flip(p.options[i])
 	default:
 		if i := slices.IndexFunc(p.options, func(o settingOption) bool { return o.key != "" && keyPress(o.key) == k }); i >= 0 {
-			p.move(i - p.cursor)
+			p.moveBy(i - p.at())
 			return p.flip(p.options[i])
 		}
 	}
@@ -314,7 +320,8 @@ func (p *SettingsPopup) flip(o settingOption) tea.Cmd {
 		return nil
 	}
 	if o.patterns {
-		p.hide.open, p.hide.cursor, p.hide.top, p.hide.msg = true, 0, 0, ""
+		p.hide.open, p.hide.msg = true, ""
+		p.hide.list = p.hide.list.Reset()
 		return nil
 	}
 	if o.keymap {
@@ -347,7 +354,7 @@ func (p *SettingsPopup) editNumber(k tea.KeyPressMsg) tea.Cmd {
 			p.inputErr = "a whole number, 0 or more"
 			return nil
 		}
-		o := p.options[p.cursor]
+		o := p.options[p.at()]
 		*o.number(p.cfg) = n
 		p.input, p.msg = nil, saveState(p.cfg)
 		_, cmd := p.Model.Update(settingChangedMsg{action: o.action})
@@ -359,9 +366,24 @@ func (p *SettingsPopup) editNumber(k tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-func (p *SettingsPopup) move(delta int) { p.moveIn(delta, len(p.options)) }
+// move and moveHide do nothing: the lists move their cursors themselves, on the keys of their pages.
+func (p *SettingsPopup) move(int) {}
 
-func (p *SettingsPopup) moveHide(delta int) { p.hide.moveIn(delta, len(p.cfg.IgnoredHide)) }
+func (p *SettingsPopup) moveHide(int) {}
+
+// sync and syncHide give the lists their rows, as they are now.
+func (p *SettingsPopup) sync() { p.setRows(p.rows()) }
+
+func (p *SettingsPopup) syncHide() { p.hide.setRows(p.hideRows()) }
+
+// hideRows returns the lines of the patterns of ignored_hide.
+func (p *SettingsPopup) hideRows() []string {
+	items := make([]string, len(p.cfg.IgnoredHide))
+	for i, expr := range p.cfg.IgnoredHide {
+		items[i] = " " + termsafe.Text(expr) + " "
+	}
+	return items
+}
 
 // hideKey handles k in the list of ignored_hide: esc, q and the key of the
 // settings go back to them.
@@ -374,12 +396,12 @@ func (p *SettingsPopup) hideKey(k string) tea.Cmd {
 	case "add":
 		p.hide.edit, p.input, p.inputErr = len(list), &lineInput{}, ""
 	case "edit":
-		if p.hide.cursor < len(list) {
-			p.hide.edit, p.input, p.inputErr = p.hide.cursor, &lineInput{text: list[p.hide.cursor]}, ""
+		if p.hide.at() < len(list) {
+			p.hide.edit, p.input, p.inputErr = p.hide.at(), &lineInput{text: list[p.hide.at()]}, ""
 		}
 	case "delete":
-		if p.hide.cursor < len(list) {
-			return p.setHide(slices.Delete(slices.Clone(list), p.hide.cursor, p.hide.cursor+1))
+		if p.hide.at() < len(list) {
+			return p.setHide(slices.Delete(slices.Clone(list), p.hide.at(), p.hide.at()+1))
 		}
 	}
 	return nil
@@ -410,8 +432,10 @@ func (p *SettingsPopup) editPattern(k tea.KeyPressMsg) tea.Cmd {
 		} else {
 			list = append(list, in.text)
 		}
-		p.input, p.hide.cursor = nil, p.hide.edit
-		return p.setHide(list)
+		p.input = nil
+		cmd := p.setHide(list)
+		p.hide.list = p.hide.list.MoveTo(p.hide.edit)
+		return cmd
 	default:
 		p.inputErr = ""
 		in.edit(km, k)
@@ -427,7 +451,7 @@ func (p *SettingsPopup) setHide(list []string) tea.Cmd {
 		return nil
 	}
 	p.hide.msg = saveState(p.cfg)
-	p.moveHide(0)
+	p.syncHide()
 	_, cmd := p.Model.Update(settingChangedMsg{action: "ignored_hide"})
 	return cmd
 }
@@ -454,12 +478,8 @@ func btoi(b bool) int {
 
 func (p *SettingsPopup) View() tea.View { return tea.NewView(p.frame()) }
 
-func (p *SettingsPopup) frame() string {
-	base := p.Model.View().Content
-	if !p.open || p.width == 0 {
-		return base
-	}
-	t := p.cfg.Theme
+// rows returns the lines of the settings.
+func (p *SettingsPopup) rows() []string {
 	options := p.options
 	n := len(options)
 	all := make([]string, n)
@@ -484,16 +504,23 @@ func (p *SettingsPopup) frame() string {
 	for i, o := range options {
 		all[i] = fmt.Sprintf(" %-*s %-*s  %s ", stateW, states[i], keyW, optionKey(p.cfg.Keys, o), o.what)
 	}
+	return all
+}
+
+func (p *SettingsPopup) frame() string {
+	base := p.Model.View().Content
+	if !p.open || p.width == 0 {
+		return base
+	}
+	t := p.cfg.Theme
+	p.sync()
 	km := p.cfg.Keys
-	view := p.draw(t, base, keyBox(km, keys.SettingsPopup, "settings").SetMsg(p.msg), all, "")
-	name := strings.ReplaceAll(p.options[p.cursor].action, "_", " ")
+	view := p.draw(t, base, keyBox(km, keys.SettingsPopup, "settings").SetMsg(p.msg), "")
+	name := strings.ReplaceAll(p.options[p.at()].action, "_", " ")
 	if p.hide.open {
-		items := make([]string, len(p.cfg.IgnoredHide))
-		for i, expr := range p.cfg.IgnoredHide {
-			items[i] = " " + termsafe.Text(expr) + " "
-		}
+		p.syncHide()
 		b := keyBox(km, keys.IgnoredHide, "ignored_hide").SetMsg(p.hide.msg)
-		view, name = p.hide.draw(t, view, b, items, "none: ignored files all show; a adds a pattern"), "ignored_hide pattern"
+		view, name = p.hide.draw(t, view, b, "none: ignored files all show; a adds a pattern"), "ignored_hide pattern"
 	}
 	if p.keymapOpen {
 		view = overlay.Center(view, p.dialog.View(), geom.Size{W: p.width, H: strings.Count(view, "\n") + 1})

@@ -244,12 +244,16 @@ func popupRows(view string) []string {
 		if r[x] == '╰' {
 			break
 		}
-		out = append(out, strings.TrimRight(string(r[x+2:x+w-2]), " "))
+		text := strings.TrimRight(string(r[x+2:x+w-2]), " ")
+		if rest, ok := strings.CutPrefix(text, "▶ "); ok { // the cursor row, as the others
+			text = "  " + rest
+		}
+		out = append(out, text)
 	}
 	return out
 }
 
-func TestMarksPopupArrows(t *testing.T) {
+func TestMarksPopupScroll(t *testing.T) {
 	m := newMarkFileDiff()
 	for i := range 26 {
 		if err := m.cfg.SetMark(string(rune('a'+i)), config.Mark{Path: "new", Line: i + 1, Text: fmt.Sprintf("t%02d", i)}); err != nil {
@@ -277,31 +281,81 @@ func TestMarksPopupArrows(t *testing.T) {
 		}
 		return out
 	}
-	for _, tt := range []struct {
-		down int
-		want []string
-	}{
-		{0, append(marks(0, 6), "  ↓ 19 more")},
-		{6, append(marks(0, 6), "  ↓ 19 more")},
-		{1, append(append([]string{"  ↑ 2 more"}, marks(2, 7)...), "  ↓ 18 more")},
-		{25, append([]string{"  ↑ 19 more"}, marks(19, 25)...)},
-	} {
-		for range tt.down {
-			pressRoot(p, "j")
-		}
-		if got := shown(); !slices.Equal(got, tt.want) {
-			t.Errorf("cursor t%02d:\n got %q\nwant %q", p.cursor, got, tt.want)
-		}
+	// At the start the first rows and the arrow below, at the end the arrow
+	// above and the last rows; between them the window follows the list's
+	// scroll-off, which the package listview tests.
+	if got, want := shown(), append(marks(0, 6), "  ↓ 19 more"); !slices.Equal(got, want) {
+		t.Errorf("start:\n got %q\nwant %q", got, want)
 	}
-	for range 24 {
+	for range 25 {
+		pressRoot(p, "j")
+	}
+	if got, want := shown(), append([]string{"  ↑ 19 more"}, marks(19, 25)...); p.at() != 25 || !slices.Equal(got, want) {
+		t.Errorf("t25: cursor %d\n got %q\nwant %q", p.at(), got, want)
+	}
+	pressRoot(p, "pgup")
+	if 25-p.at() < 2 {
+		t.Errorf("pgup: cursor %d, want more than a row up from t25", p.at())
+	}
+	for range 30 {
 		pressRoot(p, "k")
 	}
-	if got, want := shown(), append(marks(0, 6), "  ↓ 19 more"); p.cursor != 1 || !slices.Equal(got, want) {
-		t.Errorf("back up to t01:\n got %q\nwant %q", got, want)
+	if got, want := shown(), append(marks(0, 6), "  ↓ 19 more"); p.at() != 0 || !slices.Equal(got, want) {
+		t.Errorf("back at the top: cursor %d\n got %q\nwant %q", p.at(), got, want)
 	}
 }
 
-func TestMarksPopupArrowsSweep(t *testing.T) {
+// checkListShown checks rows, the h rows of a popup's list over n items: the
+// items are consecutive, the cursor's item is among them, an arrow stands in
+// the first or last row and says how many items it hides, two or more, and
+// none are hidden without an arrow, below three rows excepted. The window may
+// move before the cursor reaches its edge (the list's scroll-off). It returns
+// the items shown.
+func checkListShown(t *testing.T, what string, rows []string, h, n, cursor int, before []int, index func(string) int) []int {
+	t.Helper()
+	fail := func(why string) { t.Fatalf("%s, n %d, %d rows, cursor %d: %s\n%q", what, n, h, cursor, why, rows) }
+	if len(rows) != h {
+		fail("not h rows")
+	}
+	var items []int
+	up, down := -1, -1
+	for i, r := range rows {
+		switch {
+		case strings.HasPrefix(r, "  ↑ "):
+			if i != 0 || up >= 0 {
+				fail("↑ not in the first row")
+			}
+			fmt.Sscanf(r, "  ↑ %d more", &up)
+		case strings.HasPrefix(r, "  ↓ "):
+			if i != len(rows)-1 {
+				fail("↓ not in the last row")
+			}
+			fmt.Sscanf(r, "  ↓ %d more", &down)
+		default:
+			k := index(r)
+			if len(items) > 0 && k != items[len(items)-1]+1 {
+				fail("items not consecutive")
+			}
+			items = append(items, k)
+		}
+	}
+	if len(items) == 0 || !slices.Contains(items, cursor) {
+		fail("the cursor's item is not shown")
+	}
+	last := items[len(items)-1]
+	if up >= 0 && (up < 2 || up != items[0]) {
+		fail("the arrow above is wrong")
+	}
+	if down >= 0 && (down < 2 || down != n-1-last) {
+		fail("the arrow below is wrong")
+	}
+	if h >= 3 && (up < 0 && items[0] != 0 || down < 0 && last != n-1) {
+		fail("items hidden without an arrow")
+	}
+	return items
+}
+
+func TestMarksPopupScrollSweep(t *testing.T) {
 	t.Parallel() // a sweep: its own config and views, nothing shared
 	const n = 26
 	index := func(r string) int {
@@ -325,11 +379,11 @@ func TestMarksPopupArrowsSweep(t *testing.T) {
 			pressRoot(p, "\\")
 			what := fmt.Sprintf("jump list, height %d", height)
 			h := fitRows(n, popupRoom(p.width, p.height))
-			shown := checkShown(t, what, popupRows(p.frame()), h, n, p.cursor, nil, index)
+			shown := checkListShown(t, what, popupRows(p.frame()), h, n, p.at(), nil, index)
 			keys := append(slices.Repeat([]string{"j"}, n), slices.Repeat([]string{"k"}, n)...)
 			for _, k := range keys {
 				pressRoot(p, k)
-				shown = checkShown(t, what+", "+k, popupRows(p.frame()), h, n, p.cursor, shown, index)
+				shown = checkListShown(t, what+", "+k, popupRows(p.frame()), h, n, p.at(), shown, index)
 			}
 		})
 	}

@@ -51,29 +51,36 @@ type Help struct {
 	cfg           *config.Config
 	lines         []binding // of cfg.Keys, again on each opening: the settings change them
 	rows          []string  // the lines drawn, wrapped to the width while open
-	wide          int       // the width of the widest row: what the popup asks for
 	box           popup.Box // held, given the new keys when they change (keysChangedMsg)
 	open          bool
-	top           int // first shown row of the popup
+	lp            listPopup // the rows, scrolled by its list
 	width, height int
 }
 
 // WithHelp returns m with the help popup.
 func WithHelp(cfg *config.Config, m tea.Model) *Help {
-	return &Help{Model: m, cfg: cfg, lines: helpLines(cfg.Keys), box: keyBox(cfg.Keys, keys.HelpPopup, "keys")}
+	// The cursor shows: a list scrolls only when its cursor reaches an edge, so a
+	// hidden one makes the first keys do nothing. It hides again when the list
+	// can hide it and still scroll (todo/scrolllist-hidden-cursor.md of the notes).
+	lp := newListPopup(cfg, keys.HelpPopup)
+	return &Help{Model: m, cfg: cfg, lines: helpLines(cfg.Keys), box: keyBox(cfg.Keys, keys.HelpPopup, "keys"), lp: lp}
 }
 
 func (h *Help) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case keysChangedMsg:
 		h.box = h.box.SetKeys(h.cfg.Keys.View(keys.HelpPopup))
+		h.lp.list = h.lp.list.SetKeys(h.cfg.Keys.View(keys.HelpPopup))
 	case tea.WindowSizeMsg:
 		h.width, h.height = msg.Width, msg.Height
+		h.lp.width, h.lp.height = msg.Width, msg.Height
 		if h.open { // else wrapped when opened: resizing stays cheap
 			h.wrap()
-			h.scroll(0)
 		}
 	case tea.KeyPressMsg:
+		if h.open {
+			h.lp.list, _ = h.lp.list.Update(msg) // scrolls
+		}
 		if cmd, ok := popupKeys(h.cfg.Keys, msg, h.open, "help", h.key); ok {
 			return h, cmd
 		}
@@ -96,7 +103,8 @@ func popupKeys(km *keys.Map, msg tea.KeyPressMsg, open bool, opener string, key 
 // key handles k in the popup, or opens it on ?.
 func (h *Help) key(k string) tea.Cmd {
 	if !h.open {
-		h.open, h.top, h.lines = true, 0, helpLines(h.cfg.Keys)
+		h.open, h.lines = true, helpLines(h.cfg.Keys)
+		h.lp.list = h.lp.list.Reset()
 		h.wrap()
 		return nil
 	}
@@ -133,15 +141,8 @@ func (h *Help) room() geom.Size { return popupRoom(h.width, h.height) }
 // visible is how many rows the popup shows.
 func (h *Help) visible() int { return fitRows(len(h.rows), h.room()) }
 
-// scroll moves the shown lines by delta; from the top, it moves on by two
-// at once, as the window never starts at the second line.
-func (h *Help) scroll(delta int) {
-	top := h.top + delta
-	if top == 1 && delta > 0 {
-		top = 2
-	}
-	h.top = windowAt(top, h.visible(), len(h.rows)).first
-}
+// scroll does nothing: the list scrolls itself, on the keys of its page.
+func (h *Help) scroll(int) {}
 
 // wrap draws the lines into rows as wide as the screen allows: what does not
 // fit goes on in the rows below, under its first word, instead of being cut.
@@ -152,8 +153,8 @@ func (h *Help) wrap() {
 	for _, b := range h.lines {
 		keyW = max(keyW, ansi.StringWidth(shownKeys(b.key)))
 	}
-	inner := h.box.InnerWidth(h.width) // the rows wrap inside the frame
-	h.rows = h.rows[:0]
+	inner := h.box.InnerWidth(h.width) - listIndent // the rows wrap inside the frame, after the indent of the list
+	h.rows = nil
 	for _, b := range h.lines {
 		switch {
 		case b.key == "" && !strings.HasPrefix(b.what, " "):
@@ -165,7 +166,7 @@ func (h *Help) wrap() {
 			h.rows = append(h.rows, wrapRows(key, keyW+4, b.what, inner, lipgloss.NewStyle())...)
 		}
 	}
-	h.wide = lipgloss.Width(strings.Join(h.rows, "\n"))
+	h.lp.setRows(h.rows)
 }
 
 // wrapRows returns the rows of text in style after prefix, which is indent
@@ -194,11 +195,5 @@ func (h *Help) frame() string {
 		return base
 	}
 	t := h.cfg.Theme
-	rows := h.visible()
-	lines := windowAt(h.top, rows, len(h.rows)).rows(t, len(h.rows), func(i int) string { return h.rows[i] })
-	b := h.box
-	if rows < len(h.rows) {
-		b = b.SetNote(fmt.Sprintf("%d/%d", h.top+1, len(h.rows))) // where it stands
-	}
-	return popupBox{b, lines, geom.Size{W: h.wide, H: len(lines)}, h.room()}.over(t, base, h.width)
+	return h.lp.draw(t, base, h.box, "")
 }
