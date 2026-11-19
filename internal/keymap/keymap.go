@@ -56,6 +56,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"iter"
 	"maps"
 	"os"
 	"regexp"
@@ -102,8 +103,14 @@ type Spec struct {
 	// Tables names the tables, in the order an action is looked up (Row):
 	// the first table with the action gives its keys and words.
 	Tables []string
-	// Pages lists for each page the tables its keys are looked up in, in
-	// order; a page not in Pages looks in the table of its own name.
+	// Pages lists for each page the entries its keys are looked up in, in
+	// order, the first that has a key or an action deciding; a page not in
+	// Pages looks in the table of its own name. An entry is a table, "t0", or
+	// the rows of one action of a table, "t0.x1": a page that takes a key of
+	// another table, as a popup that closes on the key of a global action, names
+	// that action and not the whole table, so that only it counts on the page
+	// (Conflicts, Key, RowsOn). A page may list any number of entries; naming a
+	// table and one of its actions, or an entry twice, is an error (Parse).
 	Pages map[string][]string
 	// TwoWay lists the actions whose rows take two keys, one for each way.
 	TwoWay []string
@@ -126,14 +133,14 @@ type Keymap struct {
 // helpTable is the table of the help's lines.
 const helpTable = "help"
 
-// Parse reads text, a file of the tables of s. A table, a field or a table of
-// a page that s does not name is an error.
+// Parse reads text, a file of the tables of s. A table, a field or an entry of
+// a page that s does not name is an error: a table that s lacks, an action
+// that the table of an entry "t0.x1" has no row of, a name that is not a-z, 0-9
+// and _, a table together with one of its actions in one page, an entry twice.
 func Parse(text string, s Spec) (*Keymap, error) {
-	for page, tables := range s.Pages {
-		for _, t := range tables {
-			if !slices.Contains(s.Tables, t) {
-				return nil, fmt.Errorf("page %s: no table %s", page, t)
-			}
+	for _, page := range slices.Sorted(maps.Keys(s.Pages)) {
+		if err := checkPage(page, s); err != nil {
+			return nil, err
 		}
 	}
 	var raw map[string]toml.Primitive
@@ -163,7 +170,66 @@ func Parse(text string, s Spec) (*Keymap, error) {
 	if u := md.Undecoded(); len(u) > 0 {
 		return nil, errors.New("unknown " + u[0].String())
 	}
+	for _, page := range slices.Sorted(maps.Keys(s.Pages)) {
+		for e := range m.pageEntries(page) {
+			if e.action != "" && !slices.ContainsFunc(m.tables[e.table], e.has) {
+				return nil, fmt.Errorf("page %s: no action %s in table %s", page, e.action, e.table)
+			}
+		}
+	}
 	return m, nil
+}
+
+// entry is an entry of a page in Spec.Pages: a table, or, with action, the
+// rows of that action in it.
+type entry struct{ table, action string }
+
+// has reports whether the row r is one the entry takes.
+func (e entry) has(r Row) bool { return e.action == "" || r.Action == e.action }
+
+// checkPage returns what is wrong with the entries of page in s, except an
+// action the table has no row of, which Parse finds once the tables are read.
+func checkPage(page string, s Spec) error {
+	var seen []entry
+	for _, name := range s.Pages[page] {
+		table, action, partial := strings.Cut(name, ".")
+		if !slices.Contains(s.Tables, table) {
+			return fmt.Errorf("page %s: no table %s", page, table)
+		}
+		if partial && !isName.MatchString(action) {
+			return fmt.Errorf("page %s: %q is a table, or a table and an action as t.x, of a-z, 0-9 and _", page, name)
+		}
+		e := entry{table, action}
+		if slices.Contains(seen, e) {
+			return fmt.Errorf("page %s: %s twice", page, name)
+		}
+		for _, o := range seen {
+			if o.table == table && (o.action == "" || action == "") {
+				return fmt.Errorf("page %s: the table %s and an action of it: name the table or its actions", page, table)
+			}
+		}
+		seen = append(seen, e)
+	}
+	return nil
+}
+
+// pageEntries returns the entries the keys of page are looked up in, in order:
+// those of its entry in Spec.Pages, or, a page not in Pages, the table of its
+// own name.
+func (m *Keymap) pageEntries(page string) iter.Seq[entry] {
+	return func(yield func(entry) bool) {
+		names, ok := m.spec.Pages[page]
+		if !ok {
+			yield(entry{table: page})
+			return
+		}
+		for _, name := range names {
+			table, action, _ := strings.Cut(name, ".")
+			if !yield(entry{table, action}) {
+				return
+			}
+		}
+	}
 }
 
 // Rows returns the rows of table.
@@ -218,12 +284,15 @@ func (m *Keymap) RowsAt(table, action string) []Row {
 	return m.RowsIn(table, action)
 }
 
-// RowsOn returns the rows of action in the first table of page that has it,
-// the tables Key looks keys up in; nil when none has it: a popup shows the
-// keys of its page.
+// RowsOn returns the rows of action in the first entry of page that has it,
+// the entries Key looks keys up in: a table, or an entry "t0.x1" for the
+// action x1 only; nil when none has it: a popup shows the keys of its page.
 func (m *Keymap) RowsOn(page, action string) []Row {
-	for _, t := range m.pageTables(page) {
-		if of := m.RowsIn(t, action); len(of) > 0 {
+	for e := range m.pageEntries(page) {
+		if e.action != "" && e.action != action {
+			continue
+		}
+		if of := m.RowsIn(e.table, action); len(of) > 0 {
 			return of
 		}
 	}
@@ -347,19 +416,15 @@ const keyLetter = "<letter>"
 // <letter>, and whether a letter follows it: what a binding matches.
 func KeyPress(name string) (string, bool) { return strings.CutSuffix(name, keyLetter) }
 
-// pageTables returns the tables the keys of page are looked up in.
-func (m *Keymap) pageTables(page string) []string {
-	if tables, ok := m.spec.Pages[page]; ok {
-		return tables
-	}
-	return []string{page}
-}
-
 // Key returns what key k, named as a key press names it, does on page: the
-// first row with it in the tables of the page decides.
+// first row with it in the entries of the page decides; an entry "t0.x1" has
+// only the rows of x1.
 func (m *Keymap) Key(page, k string) Hit {
-	for _, t := range m.pageTables(page) {
-		for _, r := range m.tables[t] {
+	for e := range m.pageEntries(page) {
+		for _, r := range m.tables[e.table] {
+			if !e.has(r) {
+				continue
+			}
 			for i, name := range r.Keys {
 				if p, letter := KeyPress(name); p == k {
 					return Hit{r.Action, i, letter}
@@ -548,12 +613,17 @@ func (m *Keymap) Conflicts() []string {
 type holder struct{ action, table string }
 
 // pageConflicts returns the keys of page that rows of two of its tables bind
-// to different actions; those of one table are Conflicts' of the table.
+// to different actions; those of one table are Conflicts' of the table. Of an
+// entry "t0.x1" only the rows of x1 count.
 func (m *Keymap) pageConflicts(page string) []string {
 	var problems []string
 	held := map[string][]holder{}
-	for _, t := range m.spec.Pages[page] {
+	for e := range m.pageEntries(page) {
+		t := e.table
 		for _, r := range m.tables[t] {
+			if !e.has(r) {
+				continue
+			}
 			for _, k := range r.Keys {
 				k, _ = KeyPress(k)
 				for _, h := range held[k] {

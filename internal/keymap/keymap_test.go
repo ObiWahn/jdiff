@@ -322,6 +322,221 @@ func TestKey(t *testing.T) {
 	}
 }
 
+// partial is a file for pages that name single actions of a table: t1 has two
+// rows of x1, one of x2 and one of x3; t0 has x0 and an x1 of its own.
+const partial = `
+t0 = [
+    { action = "x0", keys = ["a"] },
+    { action = "x1", keys = ["g"] },
+]
+t1 = [
+    { action = "x1", keys = ["b"] },
+    { action = "x2", keys = ["c"] },
+    { action = "x3", keys = ["d", "e"] },
+    { action = "x1", keys = ["f"] },
+]
+`
+
+func partialSpec(pages map[string][]string) Spec {
+	return Spec{Tables: []string{"t0", "t1"}, Pages: pages}
+}
+
+// A page may name one action of a table, "t1.x1": Key and RowsOn then see only
+// the rows of that action in t1, in the order of the page's entries. A page
+// names as many as it needs, of one table or of several.
+func TestPageEntries(t *testing.T) {
+	m := parse2(t, partialSpec(map[string][]string{
+		"p":  {"t0.x0", "t1.x1", "t1.x3"},
+		"p2": {"t0", "t1.x1"},
+		"p3": {"t1.x1", "t0"},
+	}), partial)
+	for _, c := range []struct {
+		page, k string
+		want    Hit
+	}{
+		{"p", "a", Hit{"x0", 0, false}}, // t0.x0
+		{"p", "g", Hit{}},               // the x1 of t0 is not named
+		{"p", "b", Hit{"x1", 0, false}},
+		{"p", "f", Hit{"x1", 0, false}}, // both rows of x1 in t1
+		{"p", "c", Hit{}},               // x2 of t1 is not named
+		{"p", "d", Hit{"x3", 0, false}}, // two entries of one table
+		{"p", "e", Hit{"x3", 1, false}},
+		{"p2", "g", Hit{"x1", 0, false}}, // t0 as a whole, then t1.x1
+		{"p2", "c", Hit{}},
+		{"t1.x1", "b", Hit{}}, // an entry is no page: a page of that name is a table of that name
+	} {
+		if got := m.Key(c.page, c.k); got != c.want {
+			t.Errorf("Key(%s, %s) = %v, want %v", c.page, c.k, got, c.want)
+		}
+	}
+	for _, c := range []struct {
+		page, action string
+		keys         [][]string // of each row found
+	}{
+		{"p", "x1", [][]string{{"b"}, {"f"}}},
+		{"p", "x2", nil},
+		{"p", "x0", [][]string{{"a"}}},
+		{"p2", "x1", [][]string{{"g"}}},        // t0 comes first and has an x1
+		{"p3", "x1", [][]string{{"b"}, {"f"}}}, // t1.x1 comes first
+		{"p3", "x0", [][]string{{"a"}}},        // then t0 as a whole
+		{"nowhere", "x0", nil},
+	} {
+		var got [][]string
+		for _, r := range m.RowsOn(c.page, c.action) {
+			got = append(got, r.Keys)
+		}
+		if !slices.EqualFunc(got, c.keys, slices.Equal) {
+			t.Errorf("RowsOn(%s, %s): keys %q, want %q", c.page, c.action, got, c.keys)
+		}
+	}
+	// a view reads the same, and Missing names what the page does not take
+	if got := m.View("p").Missing("x0", "x1", "x2", "x3"); !slices.Equal(got, []string{"x2"}) {
+		t.Errorf("Missing on p = %q, want x2", got)
+	}
+	// pages with several entries of one table and of two tables
+	m = parse2(t, partialSpec(map[string][]string{"q": {"t0.x0", "t1.x2"}}), partial)
+	for k, want := range map[string]string{"a": "x0", "c": "x2", "b": "", "g": ""} {
+		if got := m.Key("q", k).Action; got != want {
+			t.Errorf("Key(q, %s) = %q, want %q", k, got, want)
+		}
+	}
+}
+
+// Of an entry "t1.x1" only the rows of x1 count on the page: another action of
+// t1 may share a key with the page's other tables. What the page takes is
+// checked as a table is, and also in a user's file and by SaveUser.
+func TestPageEntriesConflicts(t *testing.T) {
+	text := `t0 = [{ action = "x0", keys = ["a"] }]
+	         t1 = [{ action = "x1", keys = ["a"] }, { action = "x2", keys = ["b"] }]`
+	s := partialSpec(map[string][]string{
+		"whole": {"t0", "t1"},
+		"x1":    {"t0", "t1.x1"},
+		"x2":    {"t0", "t1.x2"}, // x1 shares a with x0, but x1 is not on this page
+	})
+	m := parse2(t, s, text)
+	want := []string{
+		"key a has two actions on page whole: x0 (t0), x1 (t1)",
+		"key a has two actions on page x1: x0 (t0), x1 (t1)",
+	}
+	if got := m.Conflicts(); !slices.Equal(got, want) {
+		t.Errorf("Conflicts = %q, want %q", got, want)
+	}
+	// actions of different sets may share the key, an entry or not
+	s.MayShareKey = [][]string{{"x0"}, {"x1"}}
+	if got := parse2(t, s, text).Conflicts(); got != nil {
+		t.Errorf("sets: Conflicts = %q, want none", got)
+	}
+	// the same action in both is no conflict
+	same := `t0 = [{ action = "x0", keys = ["a"] }]
+	         t1 = [{ action = "x0", keys = ["a"] }]`
+	if got := parse2(t, partialSpec(map[string][]string{"p": {"t0", "t1.x0"}}), same).Conflicts(); got != nil {
+		t.Errorf("the same action: Conflicts = %q, want none", got)
+	}
+
+	// a user's file that gives the named action a key the page already binds
+	user := parse2(t, partialSpec(map[string][]string{"p": {"t0", "t1.x1"}}), `t0 = [{ action = "x0", keys = ["a"] }]
+	         t1 = [{ action = "x1", keys = ["b"] }, { action = "x2", keys = ["c"] }]`)
+	if _, problems := user.WithUser(`t1 = [{ action = "x1", keys = ["a"] }]`); len(problems) != 1 || !strings.Contains(problems[0], "key a has two actions on page p") {
+		t.Errorf("the named action on a key of the page: %q, want the page's problem", problems)
+	}
+	// an action of t1 that the page does not name is not on the page
+	if _, problems := user.WithUser(`t1 = [{ action = "x2", keys = ["a"] }]`); len(problems) != 0 {
+		t.Errorf("an action the page does not name: %q, want none", problems)
+	}
+	// SaveUser refuses the first and writes nothing
+	path := filepath.Join(t.TempDir(), "keybindings.toml")
+	if _, err := user.SaveUser(path, "t1", "x1", [][]string{{"a"}}); err == nil || !strings.Contains(err.Error(), "two actions on page p") {
+		t.Errorf("SaveUser of the shadowing key: %v, want the page's problem", err)
+	}
+	if _, err := os.Stat(path); err == nil {
+		t.Error("SaveUser wrote a file it refused")
+	}
+}
+
+// The example of the README, "A page that takes single actions of a table": a
+// popup that closes on the key that opened it.
+func TestPageEntryReadmeExample(t *testing.T) {
+	s := Spec{
+		Tables: []string{"everywhere", "info_popup"},
+		Pages:  map[string][]string{"info_popup": {"info_popup", "everywhere.info"}},
+	}
+	text := `everywhere = [
+	    { action = "info", keys = ["?"], label = ["info"], help = "about this program" },
+	    { action = "quit", keys = ["q", "ctrl+c"], label = ["quit"], help = "quit" },
+	]
+	info_popup = [
+	    { action = "close", keys = ["esc", "q"], label = ["close"], help = "close the popup" },
+	]`
+	m := parse2(t, s, text)
+	if p := m.Problems(); len(p) != 0 {
+		t.Errorf("problems: %q", p)
+	}
+	for k, want := range map[string]string{"?": "info", "q": "close", "esc": "close", "ctrl+c": ""} {
+		if got := m.Key("info_popup", k).Action; got != want {
+			t.Errorf("Key(info_popup, %s) = %q, want %q", k, got, want)
+		}
+	}
+	if rows := m.RowsOn("info_popup", "info"); len(rows) != 1 || rows[0].Keys[0] != "?" {
+		t.Errorf("RowsOn(info_popup, info) = %+v", rows)
+	}
+	if rows := m.RowsOn("info_popup", "quit"); rows != nil {
+		t.Errorf("quit is not on the page: %+v", rows)
+	}
+	// a key of the popup that is also the key of info
+	shadow := strings.Replace(text, `keys = ["esc", "q"]`, `keys = ["esc", "?"]`, 1)
+	want := []string{"key ? has two actions on page info_popup: close (info_popup), info (everywhere)"}
+	if got := parse2(t, s, shadow).Problems(); !slices.Equal(got, want) {
+		t.Errorf("a popup key that is the key of info: %q, want %q", got, want)
+	}
+	// the same through a user's file
+	if _, problems := m.WithUser(`info_popup = [{ action = "close", keys = ["?"] }]`); !slices.Equal(problems, want) {
+		t.Errorf("a user's file: %q, want %q", problems, want)
+	}
+}
+
+// Parse names what is wrong with the entries of a page: a table or an action
+// that is not there, a name that is not one, a table together with an action
+// of it, an entry twice. The first page by name is reported.
+func TestParsePageEntries(t *testing.T) {
+	text := `t0 = [{ action = "x0", keys = ["a"] }, { action = "x1", keys = ["b"] }]
+	         t1 = [{ action = "x2", keys = ["c"] }]`
+	badName := func(name string) string {
+		return `page p: "` + name + `" is a table, or a table and an action as t.x, of a-z, 0-9 and _`
+	}
+	for _, c := range []struct {
+		entries []string
+		want    string // "" for none
+	}{
+		{[]string{"t0.x0", "t0.x1", "t1.x2"}, ""},
+		{[]string{"t1", "t0.x0"}, ""},
+		{[]string{"t9.x0"}, "page p: no table t9"},
+		{[]string{"t9"}, "page p: no table t9"},
+		{[]string{"t0.nope"}, "page p: no action nope in table t0"},
+		{[]string{"t0.x2"}, "page p: no action x2 in table t0"}, // x2 is in t1
+		{[]string{"t0."}, badName("t0.")},
+		{[]string{"t0.X0"}, badName("t0.X0")},
+		{[]string{"t0.x0.x1"}, badName("t0.x0.x1")},
+		{[]string{"t0", "t0.x0"}, "page p: the table t0 and an action of it: name the table or its actions"},
+		{[]string{"t0.x0", "t0"}, "page p: the table t0 and an action of it: name the table or its actions"},
+		{[]string{"t0.x0", "t0.x0"}, "page p: t0.x0 twice"},
+	} {
+		_, err := Parse(text, partialSpec(map[string][]string{"p": c.entries}))
+		switch {
+		case c.want == "" && err != nil:
+			t.Errorf("%q: %v, want none", c.entries, err)
+		case c.want != "" && (err == nil || err.Error() != c.want):
+			t.Errorf("%q: %v, want %q", c.entries, err, c.want)
+		}
+	}
+	// several pages with a problem: always the first by name
+	two := partialSpec(map[string][]string{"b": {"t9"}, "a": {"t8"}})
+	for range 20 {
+		if _, err := Parse(text, two); err == nil || err.Error() != "page a: no table t8" {
+			t.Fatalf("two pages: %v, want page a first", err)
+		}
+	}
+}
+
 func TestText(t *testing.T) {
 	m := parse(t, file)
 	for in, want := range map[string]string{

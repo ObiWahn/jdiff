@@ -191,6 +191,34 @@ func TestViewBindings(t *testing.T) {
 	}
 }
 
+// A page that names one action of a table, "quiet.quit", gives a widget the
+// binding of that action only: the page's other entries come in their order,
+// and an action of quiet that the page does not name is not on it.
+func TestViewOfAPageEntry(t *testing.T) {
+	m, err := keymap.Parse(file, keymap.Spec{
+		Tables: []string{"list", "other", "quiet"},
+		Pages:  map[string][]string{"popup": {"other", "quiet.quit"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := m.View("popup")
+	fallback := key.NewBinding(key.WithKeys("fb"))
+	for action, want := range map[string][]string{
+		"select": {"f2"}, // the page's own table
+		"quit":   {"q"},  // named: its keys, though the row is hidden
+		"scroll": {"fb"}, // in quiet, but not named
+		"move":   {"fb"}, // in list, which the page does not take
+	} {
+		if b := ViewBinding(p, action, fallback); !slices.Equal(b.Keys(), want) {
+			t.Errorf("%s on popup: %v, want %v", action, b.Keys(), want)
+		}
+	}
+	if f, b := ViewTwoWay(p, "scroll", fallback, fallback); !slices.Equal(f.Keys(), []string{"fb"}) || !slices.Equal(b.Keys(), []string{"fb"}) {
+		t.Errorf("a two-way action the page does not name: %v %v, want the fallbacks", f.Keys(), b.Keys())
+	}
+}
+
 // A hidden row keeps its keys but its binding has no help, so a hint skips it;
 // Shown and a placeholder in a help text still take its keys, the help page
 // lists it.
