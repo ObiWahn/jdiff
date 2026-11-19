@@ -1,0 +1,41 @@
+# How a help shows a key. The one place for these texts: Display and the help of a
+# two-way row read this file, embedded in the package and read once at start.
+#
+# A key is named as a keymap file writes it (Bubble Tea's names: pgdown, f5, ctrl+up).
+# Display cuts the modifiers off first (ctrl+, shift+, alt+; they stay as written)
+# and keeps a <letter> after the key; what is looked up is the key itself. The
+# first match decides: a name of [names], else the first of [[patterns]] whose
+# expression matches the whole key, else the key as written.
+
+# the key as written, then how it shows
+[names]
+up = "↑"
+down = "↓"
+left = "←"
+right = "→"
+enter = "↵"
+space = "spc"
+pgdown = "pgdn"
+delete = "del"
+backspace = "⌫"
+
+# an expression that has to match the whole key (Go's regexp syntax), and the text
+# it shows: ${1} is its first group. f5 shows as F5, f12 as F12.
+[[patterns]]
+match = "f([0-9]+)"
+show = "F${1}"
+
+# a two-way row whose two keys are this pair, forward first, shows once as the text,
+# with the modifiers of the keys when both have the same ones: down and up as ↑↓.
+[[pairs]]
+keys = ["down", "up"]
+show = "↑↓"
+
+# up first, for a row whose first key goes the other way (earlier, later)
+[[pairs]]
+keys = ["up", "down"]
+show = "↑↓"
+
+[[pairs]]
+keys = ["right", "left"]
+show = "←→"

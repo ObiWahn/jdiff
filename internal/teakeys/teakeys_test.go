@@ -50,7 +50,7 @@ func parse(t *testing.T) *keymap.Keymap {
 func TestDisplay(t *testing.T) {
 	for name, want := range map[string]string{
 		"up": "↑", "down": "↓", "left": "←", "right": "→", "enter": "↵", "space": "spc",
-		"delete": "del", "ctrl+delete": "ctrl+del",
+		"delete": "del", "ctrl+delete": "ctrl+del", "backspace": "⌫", "ctrl+backspace": "ctrl+⌫",
 		"shift+up": "shift+↑", "shift+right": "shift+→", "ctrl+up": "ctrl+↑", "ctrl+space": "ctrl+spc",
 		"shift+tab": "shift+tab", "ctrl+s": "ctrl+s", "pgdown": "pgdn", "ctrl+pgdown": "ctrl+pgdn", "pgup": "pgup",
 		"f5": "F5", "f12": "F12", "shift+f5": "shift+F5", "f": "f", "fx": "fx", "+": "+", "ctrl++": "ctrl++",

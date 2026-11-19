@@ -17,7 +17,7 @@ list = [
 select = [
     { action = "select", keys = ["space"], display = "space", label = ["select"], help = "select" },
     { action = "select_extend", keys = ["shift+down", "shift+up"], label = ["extend selection"], help = "select down, up" },
-    { action = "clear_selection", keys = ["esc"], display = "esc", label = ["clear selection"], help = "clear the selection" },
+    { action = "clear_selection", keys = ["esc"], label = ["clear selection"], help = "clear the selection" },
 ]
 
 # editlist reads one page, {editlist, list}: its own table first, then list for
@@ -30,9 +30,9 @@ editlist = [
     { action = "search", keys = ["/"], label = ["search"], help = "search" },
     { action = "create", keys = ["c"], label = ["new"], help = "new" },
     { action = "apply", keys = ["enter"], display = "enter", label = ["apply"], help = "apply" },
-    { action = "cancel", keys = ["esc"], display = "esc", label = ["cancel"], help = "cancel" },
+    { action = "cancel", keys = ["esc"], label = ["cancel"], help = "cancel" },
     { action = "search_done", keys = ["enter"], display = "enter", label = ["end search"], help = "end the search" },
-    { action = "line_cancel", keys = ["esc"], display = "esc", label = ["end search"], help = "end the search" },
+    { action = "line_cancel", keys = ["esc"], label = ["end search"], help = "end the search" },
 ]
 
 # keyedit reads one page, {keyedit, list}: esc is close in the list, no at the
@@ -46,11 +46,13 @@ keyedit = [
     { action = "close", keys = ["esc", "q"], display = "esc", label = ["close"], help = "close the popup" },
     { action = "yes", keys = ["y"], label = ["yes"], help = "answer the question yes" },
     { action = "no", keys = ["n", "esc"], display = "n", label = ["no"], help = "answer the question no" },
-    { action = "capture_cancel", keys = ["esc"], display = "esc", label = ["cancel"], help = "stop taking keys" },
+    { action = "capture_cancel", keys = ["esc"], label = ["cancel"], help = "stop taking keys" },
 ]
 
-# label is the word of a hint, display how it shows the keys instead of their
-# names; a two-way row (leave, cursor, move_entry) has one word for both ways.
+# label is the word of a hint, display how it shows the keys instead of what
+# teakeys' names.toml gives (a row has one only where it differs: one of its two
+# keys, or an old word kept); a two-way row (leave, cursor, move_entry) has one
+# word for both ways.
 sortbar = [
     { action = "leave", keys = ["down", "up"], label = ["leave"], help = "leave the bar" },
     { action = "cursor", keys = ["right", "left"], label = ["cursor"], help = "move the cursor" },
@@ -64,7 +66,7 @@ filterbar = [
     { action = "cursor", keys = ["right", "left"], label = ["cursor"], help = "move the cursor" },
     { action = "cursor", keys = ["l", "h"], help = "move the cursor" },
     { action = "toggle", keys = ["space", "enter"], display = "space", label = ["toggle"], help = "toggle" },
-    { action = "erase", keys = ["backspace"], display = "⌫", label = ["erase digit"], help = "erase a digit" },
+    { action = "erase", keys = ["backspace"], label = ["erase digit"], help = "erase a digit" },
 ]
 
 tabs = [

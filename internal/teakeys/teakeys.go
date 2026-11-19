@@ -5,7 +5,8 @@
 //
 // The file names keys as Bubble Tea does (tea.KeyPressMsg.String(): pgdown,
 // f1, ctrl+pgdown); a binding takes them as written. Display only changes how
-// a help shows them.
+// a help shows them, by names.toml, embedded in this package: the one place for
+// those texts, the same for every application.
 package teakeys
 
 import (
@@ -16,12 +17,6 @@ import (
 	"jdiff/internal/keymap"
 )
 
-// displayBase are the keys a help shows otherwise than a file writes them.
-var displayBase = map[string]string{
-	"up": "↑", "down": "↓", "left": "←", "right": "→", "enter": "↵", "space": "spc", "pgdown": "pgdn",
-	"delete": "del",
-}
-
 // split returns the modifiers of a key written as name, with their last +,
 // and the key itself; the key + stays whole.
 func split(name string) (mods, base string) {
@@ -31,17 +26,14 @@ func split(name string) (mods, base string) {
 	return "", name
 }
 
-// Display returns a key written as name in a file as a help shows it: the
-// arrows ↑↓←→, enter ↵, space spc, pgdown pgdn, delete del, f1 F1; the rest stays,
-// shift too (shift+↑, not ⇧↑), and <letter> after the key (m<letter>).
+// Display returns a key written as name in a file as a help shows it, by
+// names.toml: the arrows ↑↓←→, enter ↵, space spc, pgdown pgdn, delete del, f1
+// F1; the rest stays, the modifiers too (shift+↑, not ⇧↑), and <letter> after
+// the key (m<letter>).
 func Display(name string) string {
 	k, letter := keymap.KeyPress(name)
 	mods, base := split(k)
-	if d, ok := displayBase[base]; ok {
-		base = d
-	} else if n, ok := strings.CutPrefix(base, "f"); ok && n != "" && strings.Trim(n, "0123456789") == "" {
-		base = "F" + n
-	}
+	base = table.display(base)
 	if letter {
 		return mods + base + strings.TrimPrefix(name, k)
 	}
@@ -126,18 +118,14 @@ func displayAll(keys []string) string {
 	return strings.Join(shown, "/")
 }
 
-// pairs are the arrow pairs of a two-way row, forward first, and how a help
-// shows them.
-var pairs = map[[2]string]string{{"down", "up"}: "↑↓", {"right", "left"}: "←→"}
-
 // twoWayHelp returns the help of the keys of a two-way row, the same for both
-// ways: an arrow pair with the same modifiers as those and ↑↓ or ←→, other
-// keys as Binding shows them.
+// ways: a pair of names.toml (the arrows as ↑↓ or ←→) with the same modifiers
+// on both keys shows once, other keys as Binding shows them.
 func twoWayHelp(keys []string) string {
 	if len(keys) == 2 {
 		m0, b0 := split(keys[0])
 		m1, b1 := split(keys[1])
-		if p, ok := pairs[[2]string{b0, b1}]; ok && m0 == m1 {
+		if p, ok := table.pairs[[2]string{b0, b1}]; ok && m0 == m1 {
 			return m0 + p
 		}
 	}
