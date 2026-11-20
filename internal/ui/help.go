@@ -56,7 +56,7 @@ type Help struct {
 func WithHelp(cfg *config.Config, m tea.Model) *Help {
 	// The cursor shows: a list scrolls only when its cursor reaches an edge, so a
 	// hidden one makes the first keys do nothing. It hides again when the list
-	// can hide it and still scroll (todo/scrolllist-hidden-cursor.md of the notes).
+	// can hide it and still scroll (the closed task scrolllist-hidden-cursor in the notes).
 	return &Help{Model: m, cfg: cfg, lines: helpLines(cfg.Keys), lp: newListPopup(cfg, keys.HelpPopup, "keys")}
 }
 
