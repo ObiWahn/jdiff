@@ -2,18 +2,10 @@
 
 ## Before writing code
 
-- Look for related helpers and code first, and use or extend them instead of writing the same
-  thing again: e.g. `lineInput` (with `cancels`), `inputBox`, `box`, `popupFrame`,
-  `overlay`/`overlayAt`, `windowAt`/`windowAround`, `statusText`/`statusLine`,
-  `toggle`/`saveState`, `termsafe.Text`, `cutLeft`.
-- Share code where a substantial amount of it is the same, or where the copies must behave the
-  same and should not drift apart: a fix in one would be needed in the other. A few lines equal
-  by coincidence stay separate, even if identical today.
-- Saving a few lines is no reason. Against a helper count: bool or -1 parameters, closures in place
-  of plain loops, long argument lists, and coupling views that may diverge. Within one type it
-  costs less than across views.
-- Comments on a shared helper say what its callers rely on and who deliberately does not use
-  it, not where it is used.
+- Look for related helpers first and use or extend them instead of writing the same thing again:
+  e.g. `lineInput` (with `cancels`), `inputBox`, `box`, `popupFrame`, `overlay`/`overlayAt`,
+  `windowAt`/`windowAround`, `statusText`/`statusLine`, `toggle`/`saveState`, `termsafe.Text`,
+  `cutLeft`.
 
 ## Colors
 
@@ -117,9 +109,6 @@
   them plain without a terminal), and `x/ansi` 0.11 measures widths by grapheme clusters. With
   `-race` the UI package took 19s, against about 10s before; without it 1.5s. Drawing a full
   colored 200x60 diff went from 6.3ms to 7.6ms, no difference in use.
-
-- A refactoring changes no output: record the snapshots of `../jdiff-snap` (`snap write`) on a
-  clean commit first, `snap check` after each step; explain every frame that differs.
 
 ## Building and trying
 
