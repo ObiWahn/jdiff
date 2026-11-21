@@ -585,3 +585,118 @@ func TestViewItemsHeightProperty(t *testing.T) {
 		}
 	}
 }
+
+// ── HideCursor: a text to scroll ──────────────────────────────────────────────
+
+func hiddenCursorList(n, viewH int) ScrollList[string] {
+	items := make([]string, n)
+	for i := range items {
+		items[i] = fmt.Sprintf("item %d", i)
+	}
+	cfg := testScrollCfg()
+	cfg.HideCursor = true
+	return NewScrollList(cfg).SetItems(items).SetViewH(viewH).Focus()
+}
+
+func pressSL(l ScrollList[string], code rune, times int) ScrollList[string] {
+	for range times {
+		l, _ = l.Update(tea.KeyPressMsg{Code: code})
+	}
+	return l
+}
+
+// The first move from the top changes the view at once, whatever the height
+// (measured with the cursor: the 4th, the 16th, none of 20 presses).
+func TestScrollList_HideCursorFirstStepScrolls(t *testing.T) {
+	for _, h := range []int{8, 20, 36} {
+		l := hiddenCursorList(100, h)
+		before := l.View()
+		l = pressSL(l, tea.KeyDown, 1)
+		if got := l.View(); got == before || !strings.HasPrefix(got, "  ↑ 2 above\n  item 2\n") {
+			t.Errorf("height %d: first down shows\n%s", h, got)
+		}
+	}
+}
+
+// No press is lost: every step down and every step up changes the view until
+// the end, the last row shows with no indicator below, the first with none
+// above, and a view is never higher than the height. The rule of the
+// indicators stays: no view says "↑ 1 above".
+func TestScrollList_HideCursorEveryStepChangesTheView(t *testing.T) {
+	for h := 1; h <= 12; h++ {
+		for _, n := range []int{h, h + 1, h + 2, h + 5, 40} {
+			l := hiddenCursorList(n, h)
+			top := l.View()
+			steps := 0
+			for ; steps < 2*n; steps++ {
+				next := pressSL(l, tea.KeyDown, 1)
+				if next.View() == l.View() {
+					break
+				}
+				l = next
+				if v := l.View(); strings.Count(v, "\n") > h || strings.Contains(v, "↑ 1 above") || strings.Contains(v, "> ") {
+					t.Fatalf("h=%d n=%d step %d: view\n%s", h, n, steps, v)
+				}
+			}
+			if steps == 2*n {
+				t.Fatalf("h=%d n=%d: down never stops", h, n)
+			}
+			if v := l.View(); !strings.Contains(v, fmt.Sprintf("item %d\n", n-1)) || strings.Contains(v, "below") {
+				t.Errorf("h=%d n=%d: the end shows\n%s", h, n, v)
+			}
+			for range steps {
+				next := pressSL(l, tea.KeyUp, 1)
+				if next.View() == l.View() {
+					t.Fatalf("h=%d n=%d: a step up changed nothing\n%s", h, n, l.View())
+				}
+				l = next
+			}
+			if l.View() != top {
+				t.Errorf("h=%d n=%d: back at the top shows\n%s\nwant\n%s", h, n, l.View(), top)
+			}
+		}
+	}
+}
+
+// A page is what the view shows: the next one starts at the first row the last
+// one hid, and page up undoes it.
+func TestScrollList_HideCursorPageStartsAtTheFirstHiddenRow(t *testing.T) {
+	l := hiddenCursorList(100, 8)
+	top := l.View() // item 0 … item 6, "↓ 93 below"
+	l = pressSL(l, tea.KeyPgDown, 1)
+	if got := l.View(); !strings.HasPrefix(got, "  ↑ 7 above\n  item 7\n") {
+		t.Errorf("page down shows\n%s", got)
+	}
+	l = pressSL(l, tea.KeyPgUp, 1)
+	if got := l.View(); got != top {
+		t.Errorf("page up shows\n%s\nwant\n%s", got, top)
+	}
+	l = pressSL(l, tea.KeyPgDown, 100)
+	if got := l.View(); !strings.Contains(got, "item 99\n") || strings.Contains(got, "below") {
+		t.Errorf("the last page shows\n%s", got)
+	}
+}
+
+func TestScrollList_HideCursorDrawsNoCursor(t *testing.T) {
+	l := hiddenCursorList(20, 8)
+	for _, code := range []rune{tea.KeyDown, tea.KeyPgDown} {
+		l = pressSL(l, code, 1)
+		if v := l.View(); strings.Contains(v, "> ") {
+			t.Errorf("cursor drawn after %v:\n%s", code, v)
+		}
+	}
+}
+
+// A shorter list or a changed height leaves a valid window.
+func TestScrollList_HideCursorSetItemsAndHeight(t *testing.T) {
+	l := hiddenCursorList(100, 8)
+	l = pressSL(l, tea.KeyPgDown, 100)
+	l = l.SetItems(l.Items()[:10])
+	if v := l.View(); strings.Count(v, "\n") > 8 || !strings.Contains(v, "item 9\n") {
+		t.Errorf("after SetItems:\n%s", v)
+	}
+	l = l.SetViewH(20)
+	if v := l.View(); strings.Count(v, "\n") != 10 || strings.Contains(v, "above") {
+		t.Errorf("after SetViewH:\n%s", v)
+	}
+}

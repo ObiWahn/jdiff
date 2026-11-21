@@ -25,6 +25,7 @@ import (
 	"github.com/BurntSushi/toml"
 	"github.com/charmbracelet/x/ansi"
 
+	"jdiff/internal/keymap"
 	"jdiff/internal/keys"
 	"jdiff/internal/settings"
 	"jdiff/internal/theme"
@@ -505,17 +506,21 @@ func writeFile(path string, data []byte) error {
 // user's keybindings.toml, nil the built-in ones, saves it and makes its keys
 // the keys at once. A file that would have a problem, as a key with two
 // actions on one page, is not saved and changes nothing: the error says what
-// is wrong. The rest of the file stays as written, see keymap.SetUserRows.
+// is wrong. The rest of the file stays as written, see keymap.SetUserRows. A
+// file that already had a problem is replaced, its old one kept as a backup:
+// that is a save that worked, the keys apply and the error is a
+// *keymap.ReplacedError.
 func (c *Config) SetKeys(page, action string, rows [][]string) error {
 	if c.dir == "" {
 		return errors.New("no configuration directory for " + keys.FileName)
 	}
 	km, err := keys.Builtin().SaveUser(filepath.Join(c.dir, keys.FileName), page, action, rows)
-	if err != nil {
+	var replaced *keymap.ReplacedError
+	if err != nil && !errors.As(err, &replaced) {
 		return err
 	}
-	c.Keys = &keys.Map{Keymap: km}
-	return nil
+	c.Keys = &keys.Map{Keymap: km} // also after a save that replaced a file with a problem: its keys apply
+	return err
 }
 
 // HasUserKeys reports whether there is a user's keybindings.toml, which

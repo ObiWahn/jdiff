@@ -1,6 +1,7 @@
 package keymap
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -52,6 +53,22 @@ func parse(t *testing.T, text string) *Keymap {
 	return m
 }
 
+// The file names an action with the key action, whatever the field of
+// ActionContext is called: the tag keeps every keys file valid.
+func TestActionFileKey(t *testing.T) {
+	m, err := Parse(`t0 = [ { action = "x", keys = ["a"] } ]`, Spec{Tables: []string{"t0"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := m.ActionsIn("t0", "x"); len(got) != 1 || got[0].Name != "x" {
+		t.Errorf("ActionsIn(t0, x) = %+v, want one with Name x", got)
+	}
+	_, err = Parse(`t0 = [ { name = "x", keys = ["a"] } ]`, Spec{Tables: []string{"t0"}})
+	if err == nil || !strings.HasPrefix(err.Error(), "unknown ") {
+		t.Errorf("a row with the key name: err = %v, want unknown …", err)
+	}
+}
+
 func TestParse(t *testing.T) {
 	if p := parse(t, file).Problems(); len(p) != 0 {
 		t.Errorf("problems: %q", p)
@@ -78,7 +95,7 @@ func TestParse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := m.Rows("t0")[0].Keys, []string{"f5", "ctrl+pgdown", "shift+f12", "F", "pgup", "+"}; !slices.Equal(got, want) {
+	if got, want := m.Actions("t0")[0].Keys, []string{"f5", "ctrl+pgdown", "shift+f12", "F", "pgup", "+"}; !slices.Equal(got, want) {
 		t.Errorf("keys %q, want %q", got, want)
 	}
 	if m.Key("t0", "f5").Action != "x0" || m.Key("t0", "F5").Action != "" {
@@ -86,27 +103,27 @@ func TestParse(t *testing.T) {
 	}
 }
 
-func TestRow(t *testing.T) {
+func TestAction(t *testing.T) {
 	m := parse(t, file)
-	if r := m.Row("x1"); r.Help != "h1" {
+	if r := m.Action("x1"); r.Help != "h1" {
 		t.Errorf("x1 comes from t0, the first table: %+v", r)
 	}
-	if r := m.Row("x9"); r.Action != "" || r.Keys != nil {
+	if r := m.Action("x9"); r.Name != "" || r.Keys != nil {
 		t.Errorf("x9: %+v", r)
 	}
-	if rows := m.RowsOf("x2"); len(rows) != 2 || rows[1].Keys[0] != "f" {
+	if rows := m.ActionsOf("x2"); len(rows) != 2 || rows[1].Keys[0] != "f" {
 		t.Errorf("x2: %+v", rows)
 	}
-	if got := m.Rows("t2"); len(got) != 1 || got[0].Action != "x4" {
+	if got := m.Actions("t2"); len(got) != 1 || got[0].Name != "x4" {
 		t.Errorf("t2: %+v", got)
 	}
-	r := m.Row("x0")
+	r := m.Action("x0")
 	for state, want := range []string{"on0", "off0", ""} {
 		if got := r.LabelOf(state); got != want {
 			t.Errorf("label %d = %q, want %q", state, got, want)
 		}
 	}
-	if got := m.Row("x1").LabelOf(0); got != "" {
+	if got := m.Action("x1").LabelOf(0); got != "" {
 		t.Errorf("label of x1 = %q", got)
 	}
 	if got := m.FirstKeys("t1"); !slices.Equal(got, []string{"d", "f", "h", "f5"}) {
@@ -131,25 +148,25 @@ func TestTables(t *testing.T) {
 	}
 }
 
-func TestRowsIn(t *testing.T) {
+func TestActionsIn(t *testing.T) {
 	m := parse(t, file)
-	if rows := m.RowsIn("t1", "x1"); len(rows) != 1 || rows[0].Help != "h1 in t1" {
+	if rows := m.ActionsIn("t1", "x1"); len(rows) != 1 || rows[0].Help != "h1 in t1" {
 		t.Errorf("x1 in t1: %+v", rows)
 	}
-	if rows := m.RowsIn("t1", "x2"); len(rows) != 2 || rows[1].Keys[0] != "f" {
+	if rows := m.ActionsIn("t1", "x2"); len(rows) != 2 || rows[1].Keys[0] != "f" {
 		t.Errorf("x2 in t1: %+v", rows)
 	}
-	if rows := m.RowsIn("t2", "x1"); rows != nil {
+	if rows := m.ActionsIn("t2", "x1"); rows != nil {
 		t.Errorf("x1 in t2: %+v", rows)
 	}
-	if rows := m.RowsIn("t9", "x1"); rows != nil {
+	if rows := m.ActionsIn("t9", "x1"); rows != nil {
 		t.Errorf("x1 in t9: %+v", rows)
 	}
 }
 
-// RowsOn looks in the tables of a page in order, as Key does; a page not in
+// ActionsOn looks in the tables of a page in order, as Key does; a page not in
 // Spec.Pages is its own table.
-func TestRowsOn(t *testing.T) {
+func TestActionsOn(t *testing.T) {
 	m := parse(t, file)
 	for _, c := range []struct {
 		page, action, help string // the help of the first row
@@ -163,14 +180,14 @@ func TestRowsOn(t *testing.T) {
 		{"t2", "x4", "h4", 1}, // not a page: the table
 		{"t9", "x0", "", 0},
 	} {
-		rows := m.RowsOn(c.page, c.action)
+		rows := m.ActionsOn(c.page, c.action)
 		if len(rows) != c.n || c.n > 0 && rows[0].Help != c.help {
 			t.Errorf("%s on %s: %+v, want %d rows, the first %q", c.action, c.page, rows, c.n, c.help)
 		}
 	}
 }
 
-// A KeyMapView reads what RowsOn and Key read, by its page's name; the zero
+// A KeyMapView reads what ActionsOn and Key read, by its page's name; the zero
 // KeyMapView and the view of a nil keymap have no keys at all.
 func TestKeyMapView(t *testing.T) {
 	m := parse(t, file)
@@ -178,7 +195,7 @@ func TestKeyMapView(t *testing.T) {
 	if p.IsZero() || p.Name() != "p0" {
 		t.Errorf("View(p0): zero %v, name %q", p.IsZero(), p.Name())
 	}
-	if rows := p.Rows("x1"); len(rows) != 1 || rows[0].Help != "h1 in t1" {
+	if rows := p.Actions("x1"); len(rows) != 1 || rows[0].Help != "h1 in t1" {
 		t.Errorf("x1 on p0: %+v, want the row of t1", rows)
 	}
 	if got, want := p.Key("e"), m.Key("p0", "e"); got != want || got.Action != "x2" {
@@ -187,11 +204,11 @@ func TestKeyMapView(t *testing.T) {
 	if p.TwoWay("x2") != m.TwoWay("x2") {
 		t.Error("TwoWay differs from the keymap's")
 	}
-	if rows := m.View("t2").Rows("x4"); len(rows) != 1 {
+	if rows := m.View("t2").Actions("x4"); len(rows) != 1 {
 		t.Errorf("a page that is a table: %+v", rows)
 	}
 	for _, z := range []KeyMapView{{}, (*Keymap)(nil).View("p0")} {
-		if !z.IsZero() || z.Rows("x0") != nil || z.Key("a") != (Hit{}) || z.TwoWay("x0") {
+		if !z.IsZero() || z.Actions("x0") != nil || z.Key("a") != (Hit{}) || z.TwoWay("x0") {
 			t.Errorf("the zero KeyMapView has keys: %+v", z)
 		}
 	}
@@ -219,15 +236,15 @@ func TestMissing(t *testing.T) {
 // file changes only keys, so it refuses the field.
 func TestHidden(t *testing.T) {
 	m := parse(t, `t0 = [{ action = "x0", keys = ["a"], hidden = true }, { action = "x1", keys = ["b"] }]`)
-	if r := m.Rows("t0"); !r[0].Hidden || r[1].Hidden {
+	if r := m.Actions("t0"); !r[0].Hidden || r[1].Hidden {
 		t.Errorf("Hidden of the rows: %v, %v, want true, false", r[0].Hidden, r[1].Hidden)
 	}
 	if _, problems := m.WithUser(`t0 = [{ action = "x0", keys = ["z"], hidden = false }]`); len(problems) == 0 {
 		t.Error("a user's file with hidden is accepted")
 	}
 	user, problems := m.WithUser(`t0 = [{ action = "x0", keys = ["z"] }]`)
-	if len(problems) > 0 || !user.Rows("t0")[0].Hidden || user.Rows("t0")[0].Keys[0] != "z" {
-		t.Errorf("new keys of a hidden row: %+v, %q; the row stays hidden", user.Rows("t0"), problems)
+	if len(problems) > 0 || !user.Actions("t0")[0].Hidden || user.Actions("t0")[0].Keys[0] != "z" {
+		t.Errorf("new keys of a hidden row: %+v, %q; the row stays hidden", user.Actions("t0"), problems)
 	}
 }
 
@@ -282,6 +299,77 @@ func TestConflictsOnAPage(t *testing.T) {
 	                  t1 = [{ action = "x1", keys = ["b"] }]`)
 	if _, problems := m.WithUser(`t1 = [{ action = "x1", keys = ["a"] }]`); len(problems) != 0 {
 		t.Errorf("the same key for actions that may share it: %q, want none", problems)
+	}
+}
+
+// A pair of MayShareKeyPairs lets two actions share a key, on its page only,
+// whichever way it is written; a pair with no page holds on every page.
+func TestSharePairs(t *testing.T) {
+	both := `t0 = [{ action = "x0", keys = ["a"] }]
+	         t1 = [{ action = "x1", keys = ["a"] }]`
+	onP := "key a has two actions on page p: x1 (t1), x0 (t0)"
+	onQ := "key a has two actions on page q: x1 (t1), x0 (t0)"
+	s := Spec{Tables: []string{"t0", "t1"}, Pages: map[string][]string{"p": {"t1", "t0"}, "q": {"t1", "t0"}}}
+	for _, c := range []struct {
+		name  string
+		pairs []SharePair
+		want  []string
+	}{
+		{"no pairs", nil, []string{onP, onQ}},
+		{"every page", []SharePair{{"", "x0", "x1"}}, nil},
+		{"written the other way", []SharePair{{"", "x1", "x0"}}, nil},
+		{"one page", []SharePair{{"p", "x0", "x1"}}, []string{onQ}},
+		{"another pair", []SharePair{{"", "x0", "x2"}}, []string{onP, onQ}},
+	} {
+		s.MayShareKeyPairs = c.pairs
+		if got := parse2(t, s, both).Conflicts(); !slices.Equal(got, c.want) {
+			t.Errorf("%s: Conflicts = %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// A pair for a table counts for the two actions of that table on one key, and
+// for no other table.
+func TestSharePairsInATable(t *testing.T) {
+	text := `t0 = [{ action = "x0", keys = ["a"] }, { action = "x1", keys = ["a"] }]
+	         t1 = [{ action = "x2", keys = ["b"] }]`
+	s := Spec{Tables: []string{"t0", "t1"}}
+	for _, c := range []struct {
+		name string
+		page string
+		want []string
+	}{
+		{"its table", "t0", nil},
+		{"every table", "", nil},
+		{"another table", "t1", []string{"key a has two actions in t0: x0, x1"}},
+	} {
+		s.MayShareKeyPairs = []SharePair{{c.page, "x0", "x1"}}
+		if got := parse2(t, s, text).Conflicts(); !slices.Equal(got, c.want) {
+			t.Errorf("%s: Conflicts = %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// Problems names a pair with an action no table has or a page that is none, so
+// that a typo does not allow a key to be shared by accident.
+func TestSharePairsAreChecked(t *testing.T) {
+	s := Spec{Tables: []string{"t0"}, Pages: map[string][]string{"p": {"t0"}}}
+	text := `t0 = [{ action = "x0", keys = ["a"] }, { action = "x1", keys = ["b"] }]`
+	for _, c := range []struct {
+		name string
+		pair SharePair
+		want []string
+	}{
+		{"a page", SharePair{"p", "x0", "x1"}, nil},
+		{"a table", SharePair{"t0", "x0", "x1"}, nil},
+		{"every page", SharePair{"", "x0", "x1"}, nil},
+		{"no such action", SharePair{"p", "x0", "nosuch"}, []string{"MayShareKeyPairs names the action nosuch, which no table has"}},
+		{"no such page", SharePair{"nosuch", "x0", "x1"}, []string{"MayShareKeyPairs names the page nosuch, which is no page or table"}},
+	} {
+		s.MayShareKeyPairs = []SharePair{c.pair}
+		if got := parse2(t, s, text).Problems(); !slices.Equal(got, c.want) {
+			t.Errorf("%s: Problems = %q, want %q", c.name, got, c.want)
+		}
 	}
 }
 
@@ -341,7 +429,7 @@ func partialSpec(pages map[string][]string) Spec {
 	return Spec{Tables: []string{"t0", "t1"}, Pages: pages}
 }
 
-// A page may name one action of a table, "t1.x1": Key and RowsOn then see only
+// A page may name one action of a table, "t1.x1": Key and ActionsOn then see only
 // the rows of that action in t1, in the order of the page's entries. A page
 // names as many as it needs, of one table or of several.
 func TestPageEntries(t *testing.T) {
@@ -382,11 +470,11 @@ func TestPageEntries(t *testing.T) {
 		{"nowhere", "x0", nil},
 	} {
 		var got [][]string
-		for _, r := range m.RowsOn(c.page, c.action) {
+		for _, r := range m.ActionsOn(c.page, c.action) {
 			got = append(got, r.Keys)
 		}
 		if !slices.EqualFunc(got, c.keys, slices.Equal) {
-			t.Errorf("RowsOn(%s, %s): keys %q, want %q", c.page, c.action, got, c.keys)
+			t.Errorf("ActionsOn(%s, %s): keys %q, want %q", c.page, c.action, got, c.keys)
 		}
 	}
 	// a view reads the same, and Missing names what the page does not take
@@ -476,10 +564,10 @@ func TestPageEntryReadmeExample(t *testing.T) {
 			t.Errorf("Key(info_popup, %s) = %q, want %q", k, got, want)
 		}
 	}
-	if rows := m.RowsOn("info_popup", "info"); len(rows) != 1 || rows[0].Keys[0] != "?" {
-		t.Errorf("RowsOn(info_popup, info) = %+v", rows)
+	if rows := m.ActionsOn("info_popup", "info"); len(rows) != 1 || rows[0].Keys[0] != "?" {
+		t.Errorf("ActionsOn(info_popup, info) = %+v", rows)
 	}
-	if rows := m.RowsOn("info_popup", "quit"); rows != nil {
+	if rows := m.ActionsOn("info_popup", "quit"); rows != nil {
 		t.Errorf("quit is not on the page: %+v", rows)
 	}
 	// a key of the popup that is also the key of info
@@ -563,7 +651,7 @@ func TestText(t *testing.T) {
 // Replace shows each placeholder's row as show makes it.
 func TestReplace(t *testing.T) {
 	m := parse(t, file)
-	show := func(r Row) string { return "<" + strings.Join(r.Keys, "/") + ">" }
+	show := func(r ActionContext) string { return "<" + strings.Join(r.Keys, "/") + ">" }
 	for in, want := range map[string]string{
 		"{x1} and {t1.x1}": "<b/c> and <h>",
 		"{x2:1} {x9}":      "<f/g> ",
@@ -606,13 +694,13 @@ t1 = [
 	if len(problems) != 0 {
 		t.Fatal(problems)
 	}
-	if r := u.Row("x1"); !slices.Equal(r.Keys, []string{"i"}) || r.Help != "h1" || r.Display != "" {
+	if r := u.Action("x1"); !slices.Equal(r.Keys, []string{"i"}) || r.Help != "h1" || r.Display != "" {
 		t.Errorf("x1 keeps its words, not its display, which showed the old keys: %+v", r)
 	}
-	if m.Row("x1").Display != "b/c!" {
-		t.Errorf("m lost its display: %+v", m.Row("x1"))
+	if m.Action("x1").Display != "b/c!" {
+		t.Errorf("m lost its display: %+v", m.Action("x1"))
 	}
-	rows := u.RowsOf("x2")
+	rows := u.ActionsOf("x2")
 	if len(rows) != 3 || rows[0].Help != "h2" || rows[1].Help != "h2 {x2:1}" || rows[2].Help != "" || rows[2].Keys[0] != "n" {
 		t.Errorf("x2: %+v", rows)
 	}
@@ -628,7 +716,7 @@ t1 = [
 	if u.Text("{x1}") != "i" || len(u.Lines()) != 6 {
 		t.Errorf("words follow the keys: %q", u.Text("{x1}"))
 	}
-	if r := m.Row("x1"); !slices.Equal(r.Keys, []string{"b", "c"}) || m.Key("p0", "d").Action != "x2" {
+	if r := m.Action("x1"); !slices.Equal(r.Keys, []string{"b", "c"}) || m.Key("p0", "d").Action != "x2" {
 		t.Errorf("m changed: %+v", r)
 	}
 }
@@ -637,7 +725,11 @@ func TestWithUserProblems(t *testing.T) {
 	m := parse(t, file)
 	for _, c := range []struct{ text, want string }{
 		{`t0 = [`, "expected"},
-		{`t9 = [{ action = "x0", keys = ["a"] }]`, "unknown t9"},
+		{`t9 = [{ action = "x0", keys = ["a"] }]`, "unknown table t9"},
+		{`x = 1`, "unknown table x"},
+		{`x = 1` + "\n" + `t0 = [{ action = "x0", keys = ["z"] }]`, "unknown table x"}, // the good table is not reported
+		{`t0 = 1`, "table t0 is not an array of action/keys pairs"},
+		{`t0 = { action = "x0", keys = ["a"] }`, "table t0 is not an array of action/keys pairs"},
 		{`t0 = [{ action = "x0", keys = ["a"], help = "x" }]`, "unknown t0.help"},
 		{`t0 = [{ action = "x0", keys = ["a"], display = "x" }]`, "unknown t0.display"},
 		{`t0 = [{ action = "x2", keys = ["a", "b"] }]`, "no action x2 in t0"},
@@ -786,6 +878,8 @@ keys = ["T"]
 		{"a page after tables", tables, "t0", "x8", [][]string{{"Q"}},
 			tables + "\n[[t0]]\naction = \"x8\"\nkeys = [\"Q\"]\n"},
 		{"nothing to take out", odd, "t2", "x2", nil, odd},
+		{"an unknown table stays as it is", "x = [{ action = \"x0\", keys = [\"a\"] }]\n", "t1", "x6", [][]string{{"x"}},
+			"x = [{ action = \"x0\", keys = [\"a\"] }]\nt1 = [\n    { action = \"x6\", keys = [\"x\"] },\n]\n"},
 	} {
 		got, err := SetUserRows(c.text, c.page, c.action, c.rows)
 		if err != nil || got != c.want {
@@ -794,7 +888,9 @@ keys = ["T"]
 	}
 	for _, c := range []struct{ text, want string }{
 		{"t1 = [", "toml:"},
-		{"t1 = 1", "toml:"},
+		{"t1 = 1", "table t1 is not an array of action/keys pairs"},
+		{"x = 1", "table x is not an array of action/keys pairs"}, // SetUserRows does not know which tables exist
+		{"t0 = [{ action = \"x1\", keys = 1 }]", "toml:"},         // a row of the wrong type keeps toml's message
 	} {
 		if _, err := SetUserRows(c.text, "t1", "x6", [][]string{{"x"}}); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%q: error %v, want %q", c.text, err, c.want)
@@ -850,6 +946,150 @@ func TestSaveUser(t *testing.T) {
 	}
 }
 
+// saveOver writes old to path, the user's file, and saves rows as the rows of
+// action in table; it returns what SaveUser does.
+func saveOver(t *testing.T, m *Keymap, path, old, table, action string, rows [][]string) (*Keymap, error) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(old), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return m.SaveUser(path, table, action, rows)
+}
+
+// textOf returns the text of the file at path, "<none>" for no file.
+func textOf(path string) string {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "<none>"
+	}
+	return string(data)
+}
+
+// A file that has a problem does not stop a change: SaveUser writes the rows
+// that are good with the change, keeps the old file under a free name and says
+// what it dropped, with a *ReplacedError next to the keys that apply.
+func TestSaveUserBrokenFileStartsAfresh(t *testing.T) {
+	m := parse(t, file)
+	for _, c := range []struct {
+		name, old string
+		want      string    // the new file
+		dropped   []Dropped // table, action, a word of the reason
+	}{
+		{"a name that is no table", "x = 1\nt1 = [{ action = \"x3\", keys = [\"F6\"] }]\n",
+			"t0 = [\n    { action = \"x1\", keys = [\"i\"] },\n]\nt1 = [\n    { action = \"x3\", keys = [\"F6\"] },\n]\n",
+			[]Dropped{{"x", "", "unknown table x"}}},
+		{"an action that is gone", "t0 = [{ action = \"x9\", keys = [\"z\"] }, { action = \"x0\", keys = [\"q\"] }]\n",
+			"t0 = [\n    { action = \"x0\", keys = [\"q\"] },\n    { action = \"x1\", keys = [\"i\"] },\n]\n",
+			[]Dropped{{"t0", "x9", "no action x9 in t0"}}},
+		{"a file that does not read", "t0 = [",
+			"t0 = [\n    { action = \"x1\", keys = [\"i\"] },\n]\n",
+			[]Dropped{{"", "", "expected"}}},
+		{"a field no row has", "t1 = [{ action = \"x3\", keys = [\"F6\"], help = \"x\" }]\n",
+			"t0 = [\n    { action = \"x1\", keys = [\"i\"] },\n]\nt1 = [\n    { action = \"x3\", keys = [\"F6\"] },\n]\n",
+			[]Dropped{{"t1", "", "unknown t1.help"}}},
+	} {
+		path := filepath.Join(t.TempDir(), "keys.toml")
+		got, err := saveOver(t, m, path, c.old, "t0", "x1", [][]string{{"i"}})
+		var re *ReplacedError
+		if !errors.As(err, &re) {
+			t.Errorf("%s: error %v, want a *ReplacedError", c.name, err)
+			continue
+		}
+		if re.Backup != path+".bak" || textOf(path+".bak") != c.old {
+			t.Errorf("%s: backup %q holds %q, want %q", c.name, re.Backup, textOf(path+".bak"), c.old)
+		}
+		if text := textOf(path); text != c.want {
+			t.Errorf("%s: file:\n%s\nwant:\n%s", c.name, text, c.want)
+		}
+		if len(re.Dropped) != len(c.dropped) {
+			t.Errorf("%s: dropped %+v, want %d", c.name, re.Dropped, len(c.dropped))
+		}
+		for i := range min(len(re.Dropped), len(c.dropped)) {
+			if d, w := re.Dropped[i], c.dropped[i]; d.Table != w.Table || d.Action != w.Action || !strings.Contains(d.Reason, w.Reason) {
+				t.Errorf("%s: dropped[%d] = %+v, want %+v", c.name, i, d, w)
+			}
+		}
+		if got.Key("p0", "i").Action != "x1" {
+			t.Errorf("%s: the change does not apply: %+v", c.name, got.Key("p0", "i"))
+		}
+		if first, _, _ := strings.Cut(err.Error(), "\n"); !strings.Contains(first, path+".bak") {
+			t.Errorf("%s: the first line of the error does not name the backup: %q", c.name, first)
+		}
+	}
+}
+
+// A collision with a built-in key drops the old rows of the other action; the
+// change itself wins.
+func TestSaveUserDropsWhatCollides(t *testing.T) {
+	m := parse(t, file)
+	path := filepath.Join(t.TempDir(), "keys.toml")
+	old := "t0 = [{ action = \"x1\", keys = [\"a\"] }]\nt1 = [{ action = \"x3\", keys = [\"F6\"] }]\n" // a is x0's
+	got, err := saveOver(t, m, path, old, "t1", "x3", [][]string{{"F7"}})
+	var re *ReplacedError
+	if !errors.As(err, &re) || len(re.Dropped) != 1 || re.Dropped[0].Table != "t0" || re.Dropped[0].Action != "x1" ||
+		!strings.Contains(re.Dropped[0].Reason, "key a has two actions in t0") {
+		t.Fatalf("error %v, want x1 in t0 dropped for its key", err)
+	}
+	if want := "t1 = [\n    { action = \"x3\", keys = [\"F7\"] },\n]\n"; textOf(path) != want {
+		t.Errorf("file:\n%s\nwant:\n%s", textOf(path), want)
+	}
+	if got.Key("p0", "f7").Action != "x3" || got.Key("p0", "a").Action != "x0" {
+		t.Errorf("keys: f7 %+v, a %+v", got.Key("p0", "f7"), got.Key("p0", "a"))
+	}
+}
+
+// A problem that the change resolves does not make a fresh start: the file is
+// changed in place, with its comments, and nothing is moved.
+func TestSaveUserConflictFixedInPlace(t *testing.T) {
+	m := parse(t, file)
+	path := filepath.Join(t.TempDir(), "keys.toml")
+	old := "# mine\nt0 = [{ action = \"x1\", keys = [\"a\"] }] # x0's key\n"
+	got, err := saveOver(t, m, path, old, "t0", "x1", [][]string{{"i"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := strings.Replace(old, `["a"]`, `["i"]`, 1); textOf(path) != want {
+		t.Errorf("file:\n%s\nwant:\n%s", textOf(path), want)
+	}
+	if textOf(path+".bak") != "<none>" || got.Key("p0", "i").Action != "x1" {
+		t.Errorf("backup %q, i %+v", textOf(path+".bak"), got.Key("p0", "i"))
+	}
+}
+
+// A change that is wrong itself writes nothing and moves nothing, also when
+// the file has a problem too.
+func TestSaveUserBadChangeRefused(t *testing.T) {
+	m := parse(t, file)
+	path := filepath.Join(t.TempDir(), "keys.toml")
+	const old = "x = 1\n"
+	got, err := saveOver(t, m, path, old, "t0", "x1", [][]string{{"a"}}) // x0's key
+	var re *ReplacedError
+	if err == nil || errors.As(err, &re) || !strings.Contains(err.Error(), "key a has two actions in t0") || got != m {
+		t.Errorf("error %v, keymap kept %v", err, got == m)
+	}
+	if textOf(path) != old || textOf(path+".bak") != "<none>" {
+		t.Errorf("file %q, backup %q", textOf(path), textOf(path+".bak"))
+	}
+}
+
+// A backup is never overwritten: the next free name is .bak.1, .bak.2, …
+func TestSaveUserBackupNames(t *testing.T) {
+	m := parse(t, file)
+	path := filepath.Join(t.TempDir(), "keys.toml")
+	olds := []string{"x = 1\n", "y = 1\n", "z = 1\n"}
+	for i, old := range olds {
+		_, err := saveOver(t, m, path, old, "t0", "x1", [][]string{{"i"}})
+		var re *ReplacedError
+		name := path + ".bak"
+		if i > 0 {
+			name += "." + strconv.Itoa(i)
+		}
+		if !errors.As(err, &re) || re.Backup != name || textOf(name) != old {
+			t.Errorf("save %d: error %v, backup %q holds %q, want %q", i, err, name, textOf(name), old)
+		}
+	}
+}
+
 // A key that ends in <letter> is the key before it, after which the
 // application reads a letter: Hit says so. It is one key with the key alone
 // (a conflict); the old spellings become Bubble Tea's before it too. Only
@@ -879,7 +1119,7 @@ func TestKeyLetter(t *testing.T) {
 			t.Errorf("%s: %+v, want %+v", c.k, got, c.want)
 		}
 	}
-	if got := m.Rows("t0")[0].Keys; !slices.Equal(got, []string{"m<letter>", "ctrl+pgdown<letter>"}) {
+	if got := m.Actions("t0")[0].Keys; !slices.Equal(got, []string{"m<letter>", "ctrl+pgdown<letter>"}) {
 		t.Errorf("keys %q: want <letter> kept, pgdn as pgdown", got)
 	}
 	m, err = Parse(`t0 = [{ action = "x0", keys = ["m<letter>"] }, { action = "x1", keys = ["m"] }]`, s)

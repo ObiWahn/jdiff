@@ -12,11 +12,19 @@
 // content gets in the room there is (Layout, Fit) and draws it (Render, View).
 // Draw the result over the screen with the overlay package. A Box is a frame
 // whose keys come from a keymap (internal/keymap): the caller names the
-// actions of each border.
+// actions of each border. The usual choice is a Box; a Frame is for bindings
+// the caller already has. A ListBox is a list with a cursor, or a text to
+// scroll, in a Box, which keeps the glue between them in one place.
+//
+// Which call for which task (a body, rows that scroll, the rows that show, a
+// message, one key per action) is in .claude/usage/popup.md at the root of
+// the repository; the examples next to this package run as tests. Sizes come
+// from Layout, never from counting the borders and blank rows by hand.
 package popup
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -359,6 +367,22 @@ func (f Frame) render(lines []string, width, blankTop, blankBottom int) string {
 	return out.String()
 }
 
+// ActionState is how the hint of one action of a Box's borders shows when the
+// box is drawn; both functions are optional, and a box asks them on every draw,
+// so a held box follows the application without being built again.
+type ActionState struct {
+	// Label picks the word of the hint from the row's label list: the label of
+	// that number (label = ["regex", "plain"] in the keys file; 0 and 1). Use it
+	// for a key whose word depends on a state. nil: the row's first label, as
+	// without a state. A number past the list gives no word.
+	Label func() int
+	// Applies says whether the hint is shown now; false leaves it out of the
+	// border, and the key still works on its page. Use it for a key that does
+	// something only sometimes (a history key while there is no history). nil:
+	// always shown.
+	Applies func() bool
+}
+
 // Config is a Box's title and keys (Common: the page its actions are looked up
 // on, which must have every action named; required), the actions of each border,
 // at least one, and what is not often changed. The zero Config has no styles;
@@ -372,9 +396,10 @@ type Config struct {
 	// below the content.
 	BlankTop, BlankBottom int
 	Styles                Styles
-	// State gives the state of an action whose label shows it (a key that
-	// reads "regex" or "plain"): the row's label of that state; nil: 0.
-	State func(action string) int
+	// States says for single actions of the borders how their hint shows now,
+	// by action name; an action not in it is drawn as its row says. Each
+	// action must be one the box shows, or NewBox panics.
+	States map[string]ActionState
 	// TwoWay names actions drawn two-way on this box, besides those of the
 	// keymap's Spec.TwoWay, which names them in all tables.
 	TwoWay []string
@@ -402,7 +427,7 @@ func DefaultConfig() Config { return Config{Styles: DefaultStyles()} }
 type Box struct {
 	Frame
 	TopActions, BottomActions []string
-	State                     func(action string) int
+	States                    map[string]ActionState
 	TwoWay                    []string
 	FirstKey                  bool
 	keys                      keymap.KeyMapView
@@ -418,7 +443,7 @@ func NewBox(cfg Config) Box {
 			BlankTop: cfg.BlankTop, BlankBottom: cfg.BlankBottom, BottomMsgRoom: cfg.BottomMsgRoom,
 		},
 		TopActions: slices.Clone(cfg.TopActions), BottomActions: slices.Clone(cfg.BottomActions),
-		State: cfg.State, TwoWay: slices.Clone(cfg.TwoWay), FirstKey: cfg.FirstKey, keys: cfg.Keys, theme: cfg.Theme,
+		States: maps.Clone(cfg.States), TwoWay: slices.Clone(cfg.TwoWay), FirstKey: cfg.FirstKey, keys: cfg.Keys, theme: cfg.Theme,
 	}
 	b.need(cfg.Keys)
 	return b
@@ -431,6 +456,11 @@ func (b Box) need(v keymap.KeyMapView) {
 		panic("popup: a Box names no action; it shows at least a close key from its page (a frame without keys is a Frame)")
 	}
 	bubble.Need("popup", v, named...)
+	for a := range b.States {
+		if !slices.Contains(named, a) {
+			panic("popup: States names " + a + ", which the box does not show")
+		}
+	}
 }
 
 // SetTheme returns b in the look of t, as after the user picked another
@@ -459,10 +489,20 @@ func (b Box) SetNote(note string) Box {
 	return b
 }
 
-// SetState returns b whose State is f: the state of an action whose label
-// shows it.
-func (b Box) SetState(f func(action string) int) Box {
-	b.State = f
+// SetState returns b in which the hint of action shows as st says (see
+// ActionState), in place of what it said before; the zero ActionState is the
+// row as it is. It panics when the box does not show action. A function in st
+// is asked on every draw: a held box needs it once, and a box made for a frame
+// reads the state it is made with.
+func (b Box) SetState(action string, st ActionState) Box {
+	if !slices.Contains(slices.Concat(b.TopActions, b.BottomActions), action) {
+		panic("popup: SetState names " + action + ", which the box does not show")
+	}
+	b.States = maps.Clone(b.States)
+	if b.States == nil {
+		b.States = map[string]ActionState{}
+	}
+	b.States[action] = st
 	return b
 }
 
@@ -517,23 +557,28 @@ func (b Box) frame() Frame {
 
 // bindings returns the keys of actions on b's page: a two-way action (of
 // the keymap's Spec.TwoWay or of b.TwoWay) once, with FirstKey the others
-// by their display or first key,
+// as teakeys.ShownFirstOfAction shows them (their display or first key; a hidden row
+// stays out),
 // its forward keys with the help of both; an action without a row is left
-// out.
+// out, and so is one whose ActionState.Applies says no.
 func (b Box) bindings(actions []string) []key.Binding {
 	var bs []key.Binding
 	for _, a := range actions {
-		rows := b.keys.Rows(a)
+		st := b.States[a]
+		if st.Applies != nil && !st.Applies() {
+			continue
+		}
+		rows := b.keys.Actions(a)
 		bind := teakeys.ViewBinding(b.keys, a, key.Binding{})
 		twoWay := b.keys.TwoWay(a) || slices.Contains(b.TwoWay, a)
 		if twoWay {
 			bind, _ = teakeys.ViewTwoWay(b.keys, a, key.Binding{}, key.Binding{})
 		}
-		if b.FirstKey && !twoWay && len(rows) > 0 && rows[0].Display == "" && len(rows[0].Keys) > 0 {
-			bind.SetHelp(teakeys.Display(rows[0].Keys[0]), bind.Help().Desc)
+		if b.FirstKey && len(rows) > 0 && !rows[0].Hidden {
+			bind.SetHelp(teakeys.ShownFirstOfAction(rows[0], twoWay), bind.Help().Desc)
 		}
-		if b.State != nil && len(rows) > 0 {
-			bind.SetHelp(bind.Help().Key, rows[0].LabelOf(b.State(a)))
+		if st.Label != nil && len(rows) > 0 {
+			bind.SetHelp(bind.Help().Key, rows[0].LabelOf(st.Label()))
 		}
 		bs = append(bs, bind)
 	}

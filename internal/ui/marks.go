@@ -123,7 +123,7 @@ type MarksPopup struct {
 
 // WithMarks returns m with the marks popup.
 func WithMarks(cfg *config.Config, m tea.Model) *MarksPopup {
-	return &MarksPopup{Model: m, cfg: cfg, listPopup: newListPopup(cfg, keys.MarksPopup, "marks")}
+	return &MarksPopup{Model: m, cfg: cfg, listPopup: newListPopup(cfg, keys.MarksPopup, "marks", "no marks: m and a letter sets one")}
 }
 
 func (p *MarksPopup) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -136,7 +136,7 @@ func (p *MarksPopup) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		if p.open {
 			p.sync()
-			p.list, _ = p.list.Update(msg) // moves the cursor
+			p.lb, _ = p.lb.Update(msg) // moves the cursor
 		}
 		if cmd, ok := popupKeys(p.cfg.Keys, msg, p.open, "marks", p.key); ok {
 			return p, cmd
@@ -150,7 +150,7 @@ func (p *MarksPopup) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (p *MarksPopup) key(k string) tea.Cmd {
 	if !p.open {
 		p.open, p.msg = true, ""
-		p.list = p.list.Reset()
+		p.lb = p.lb.Reset()
 		return nil
 	}
 	if cmd, ok := popupNav(p.cfg.Keys, k, keys.MarksPopup, &p.open, p.move); ok {
@@ -169,7 +169,7 @@ func (p *MarksPopup) key(k string) tea.Cmd {
 		if p.at() < len(marks) {
 			// Jump as the key of jump, ', and the letter do on the page.
 			p.open = false
-			p.Model.Update(runeKey(keyPress(p.cfg.Keys.Row("jump").Keys[0])))
+			p.Model.Update(runeKey(keyPress(p.cfg.Keys.Action("jump").Keys[0])))
 			_, cmd := p.Model.Update(runeKey(marks[p.at()].Letter))
 			return cmd
 		}
@@ -202,5 +202,5 @@ func (p *MarksPopup) frame() string {
 	}
 	t := p.cfg.Theme
 	p.sync()
-	return p.draw(t, base, p.msg, "no marks: m and a letter sets one")
+	return p.draw(t, base, p.msg)
 }

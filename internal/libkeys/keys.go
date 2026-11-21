@@ -10,6 +10,11 @@
 //
 //	km, err := keymap.Parse(keys.Defaults, keys.Spec)
 //	bar := sortbar.NewBar(sortbar.BarConfig[string]{Keys: km.View("sortbar")}, entries)
+//
+// An application does not load Defaults: it copies the tables of its bubbles
+// into its own keybindings.toml. The steps, and what to check at startup, are
+// in .claude/usage/keys.md at the root of the repository; the examples next
+// to this package run as tests.
 package keys
 
 import (
@@ -18,7 +23,9 @@ import (
 	"jdiff/internal/keymap"
 )
 
-// Defaults is defaults.toml, the default keys of the bubbles.
+// Defaults is defaults.toml, the default keys of the bubbles: a template to
+// copy from and the fixture of the examples and tests, not merged into an
+// application's keys.
 //
 //go:embed defaults.toml
 var Defaults string

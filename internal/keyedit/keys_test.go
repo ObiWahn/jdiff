@@ -40,8 +40,8 @@ func TestKeyMapFrom(t *testing.T) {
 		got, want key.Binding
 	}{
 		{"Set", k.Set, keystest.Keys("enter")}, {"Add", k.Add, keystest.Keys("a")},
-		{"Builtin", k.Builtin, keystest.Keys("d", "delete")}, {"AllBuiltin", k.AllBuiltin, keystest.Keys("D")},
-		{"Close", k.Close, keystest.Keys("esc", "q")}, {"Yes", k.Yes, keystest.Keys("y")},
+		{"Builtin", k.Builtin, keystest.Keys("backspace")}, {"AllBuiltin", k.AllBuiltin, keystest.Keys("delete")},
+		{"Close", k.Close, keystest.Keys("esc")}, {"Yes", k.Yes, keystest.Keys("y")},
 		{"No", k.No, keystest.Keys("n", "esc")}, {"Cancel", k.Cancel, keystest.Keys("esc")},
 		{"Nav.Up", k.Nav.Up, keystest.Keys("up", "ctrl+p")}, {"Nav.PageDown", k.Nav.PageDown, keystest.Keys("pgdown")},
 	} {
@@ -86,8 +86,8 @@ func TestNeedsItsActions(t *testing.T) {
 	if _, r := press(m, letter('x')); r != Closed {
 		t.Errorf("x after SetKeys: %v, want Closed", r)
 	}
-	if _, r := press(m, letter('q')); r == Closed {
-		t.Error("q still closes after SetKeys moved close to x")
+	if _, r := press(m, esc); r == Closed {
+		t.Error("esc still closes after SetKeys moved close to x")
 	}
 }
 
@@ -122,7 +122,7 @@ func TestMayShareKey(t *testing.T) {
 func TestQuestionKeysFromThePage(t *testing.T) {
 	m, s := open(t)
 	m = m.SetKeys(pageWith(t, `mine = [{ action = "yes", keys = ["z"], label = ["yes"] }, { action = "close", keys = ["esc"], label = ["close"], hidden = true }]`))
-	m, _ = press(m, enter, letter('w'), letter('D')) // a changed key, so that D asks
+	m, _ = press(m, enter, letter('w'), del) // a changed key, so that delete asks
 	if m, _ = press(m, letter('y')); s.resets != 0 {
 		t.Error("y answered yes after yes moved to z")
 	}

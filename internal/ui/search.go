@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"fmt"
 	"regexp"
-	"slices"
 	"strings"
 	"sync"
 	"unicode"
@@ -16,6 +15,7 @@ import (
 	"jdiff/internal/config"
 	"jdiff/internal/diff"
 	"jdiff/internal/keys"
+	"jdiff/internal/popup"
 	"jdiff/internal/settings"
 	"jdiff/internal/termsafe"
 )
@@ -391,16 +391,29 @@ type SearchBar struct {
 	// text typed, draft, kept while going through the history.
 	hist  int
 	draft config.Query
-	err   string // why the regular expression does not compile, or the state is not saved
+	err   string    // why the regular expression does not compile, or the state is not saved
+	box   popup.Box // held: its title is set when drawn, its keys when they change
 
 	width, height int
 }
 
-// WithSearch returns m with the search bar.
-func WithSearch(cfg *config.Config, m tea.Model) *SearchBar { return &SearchBar{Model: m, cfg: cfg} }
+// WithSearch returns m with the search bar. Its box names all the actions of
+// the bar: the hint of history shows only while there is a history, scope and
+// regex are labelled by what they switch to. The hooks read the bar, which is
+// a pointer and which Update returns as it is.
+func WithSearch(cfg *config.Config, m tea.Model) *SearchBar {
+	s := &SearchBar{Model: m, cfg: cfg}
+	s.box = keyBox(cfg.Keys, keys.SearchLine, "").
+		SetState("history", popup.ActionState{Applies: func() bool { return len(s.cfg.Search.History) > 0 }}).
+		SetState("scope", popup.ActionState{Label: func() int { return btoi(s.cfg.Settings.SearchAll) }}).
+		SetState("regex", popup.ActionState{Label: func() int { return btoi(s.regex) }})
+	return s
+}
 
 func (s *SearchBar) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case keysChangedMsg:
+		s.box = s.box.SetKeys(s.cfg.Keys.View(keys.SearchLine))
 	case tea.WindowSizeMsg:
 		s.width, s.height = msg.Width, msg.Height
 	case askSearchMsg:
@@ -503,23 +516,7 @@ func (s *SearchBar) frame() string {
 	if s.regex {
 		mode = "regex"
 	}
-	km := s.cfg.Keys
-	top := []string{"done", "scope", "regex", "cancel"}
-	if len(s.cfg.Search.History) > 0 {
-		top = slices.Insert(top, 1, "history")
-	}
-	b := keyBox(km, keys.SearchLine, mode+" "+scope(s.cfg.Settings), top...)
-	// scope and regex are labelled by what they switch to.
-	b.State = func(action string) int {
-		switch action {
-		case "scope":
-			return btoi(s.cfg.Settings.SearchAll)
-		case "regex":
-			return btoi(s.regex)
-		}
-		return 0
-	}
-	bar := inputPopup(s.width, b, "/"+termsafe.Text(s.input.text), s.err, false)
+	bar := inputPopup(s.width, s.box.SetTitle(mode+" "+scope(s.cfg.Settings)), "/"+termsafe.Text(s.input.text), s.err, false)
 	size := bar.layout().Outer
 	// Above the status line, the last row.
 	y := max(strings.Count(base, "\n")-size.H, 0)

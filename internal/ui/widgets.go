@@ -9,7 +9,6 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"jdiff/internal/bubble"
 	"jdiff/internal/config"
 	"jdiff/internal/geom"
 	"jdiff/internal/keys"
@@ -156,18 +155,14 @@ func statusKeys(cfg *config.Config, k barKeys) string {
 	var shown []string
 	view := cfg.Keys.View(k.page)
 	add := func(action, keyNames string, state int) {
-		if l := cfg.Keys.Row(action).LabelOf(state); l != "" {
+		if l := cfg.Keys.Action(action).LabelOf(state); l != "" {
 			shown = append(shown, keyNames+" "+l)
 		}
 	}
 	// The first key of a row, as a box with FirstKey shows it: the row's display or the key's.
 	first := func(action string, state int) {
-		if rows := view.Rows(action); len(rows) > 0 && len(rows[0].Keys) > 0 {
-			name := rows[0].Display
-			if name == "" {
-				name = teakeys.Display(rows[0].Keys[0])
-			}
-			add(action, name, state)
+		if rows := view.Actions(action); len(rows) > 0 && len(rows[0].Keys) > 0 {
+			add(action, teakeys.ShownFirstOfAction(rows[0], view.TwoWay(action)), state)
 		}
 	}
 	first(k.enter, 0)
@@ -248,79 +243,72 @@ func popupRoom(width, height int) geom.Size {
 	return geom.Size{W: width, H: max(height-2, minBoxHeight)}
 }
 
-// fitRows is how many of n lines a popup shows in room: all when they fit,
-// else what the room leaves inside the borders.
-func fitRows(n int, room geom.Size) int {
-	return min(n, (popup.Frame{}).InnerHeight(room.H))
-}
-
-// emptyListWidth is the least width of the line of a listPopup without items.
+// emptyListWidth is the least width of a listPopup without items.
 const emptyListWidth = 40
 
-// listIndent is the width of the cursor and of the indent of the other rows of a listPopup.
-const listIndent = 2
-
-// listPopup is the state of a popup that lists items with a cursor, so that
-// such popups move and look the same: a list of the rows, which keeps the
-// cursor and the scrolling and takes its keys from the popup's page. It holds
-// the popup's box, which gets the new keys with setKeys.
+// listPopup is the state of a popup that lists items with a cursor, or a text
+// to scroll, so that such popups move and look the same: a popup.ListBox, which
+// keeps the list's cursor and scrolling, takes the keys of the list and of the
+// borders from the popup's page and sizes the list by what its frame leaves.
+// The keys are given anew with setKeys.
 type listPopup struct {
-	list          listview.ScrollList[string]
-	box           popup.Box
+	lb            popup.ListBox[string]
 	page          string
 	width, height int
 }
 
+// hideCursor makes a listPopup a text to scroll: no cursor is drawn and the
+// first key already scrolls; for newListPopup.
+func hideCursor(c *popup.ListBoxConfig[string]) { c.HideCursor = true }
+
 // newListPopup returns the list of a popup titled title whose keys are on
 // page: the cursor and the arrows for the rows out of view, in the colors of
-// the theme.
-func newListPopup(cfg *config.Config, page, title string) listPopup {
+// the theme, empty as the hint while it has no rows. A change of the config
+// before it is made is an edit, hideCursor for one.
+func newListPopup(cfg *config.Config, page, title, empty string, edit ...func(*popup.ListBoxConfig[string])) listPopup {
 	t := cfg.Theme
 	more := func(arrow string) func(int) string {
 		return func(n int) string { return fmt.Sprintf("  %s %d more", arrow, n) }
 	}
 	lc := listview.DefaultScrollListConfig[string]()
-	lc.Keys = cfg.Keys.View(page)
+	lc.Keys, lc.Title = cfg.Keys.Keymap.View(page), title
 	lc.Cursor = listview.MarkerConfig{Glyph: "▶ ", Style: t.CursorArrow}
+	lc.CursorInactive = listview.MarkerConfig{Glyph: "▶ ", Style: t.CursorArrow.Faint(true)} // while another layer lies over the list
 	lc.IndicatorStyle = t.More
 	lc.Indicators = listview.Indicators{Above: more("↑"), Below: more("↓")}
-	return listPopup{list: listview.NewScrollList(lc).Focus(), box: keyBox(cfg.Keys, page, title), page: page}
+	c := popup.ListBoxConfig[string]{
+		ScrollListConfig: lc,
+		Box:              popup.Config{TopActions: keys.PopupActions[page], Styles: popupStyles(t)},
+		Empty:            empty, EmptyWidth: emptyListWidth,
+	}
+	for _, e := range edit {
+		e(&c)
+	}
+	return listPopup{lb: popup.NewListBox(c), page: page}
 }
 
 // setKeys gives the box and the list the keys of km, as the user changed them.
-func (p *listPopup) setKeys(km *keys.Map) {
-	v := km.View(p.page)
-	p.box = p.box.SetKeys(v)
-	p.list = p.list.SetKeys(v)
-}
+func (p *listPopup) setKeys(km *keys.Map) { p.lb = p.lb.SetKeys(km.Keymap.View(p.page)) }
 
-// setRows gives the list its rows and fits its height to the room: all of
-// them, or what the room leaves.
+// setRows gives the list its rows; it is as high as the room leaves.
 func (p *listPopup) setRows(rows []string) {
-	p.list = p.list.SetItems(rows).SetViewH(fitRows(len(rows), popupRoom(p.width, p.height)))
+	p.lb = p.lb.SetItems(rows).SetRoom(popupRoom(p.width, p.height))
 }
 
 // at returns the row the cursor is on.
-func (p *listPopup) at() int { return p.list.Cursor() }
+func (p *listPopup) at() int { return p.lb.Cursor() }
 
 // moveBy moves the cursor by delta rows, to the ends at most.
 func (p *listPopup) moveBy(delta int) {
-	p.list = p.list.MoveTo(max(min(p.list.Cursor()+delta, p.list.Len()-1), 0))
+	p.lb = p.lb.MoveTo(max(min(p.lb.Cursor()+delta, p.lb.Len()-1), 0))
 }
 
 // draw draws the popup over base, in its box with the message msg in its bottom
-// border: the list, or empty as a hint when there are no rows. It is as wide
+// border: the list, or its empty text when there are no rows. It is as wide
 // as the widest row and the frame need, up to the width of the screen.
-func (p *listPopup) draw(t *theme.Theme, base, msg, empty string) string {
-	b := p.box.SetMsg(msg)
-	b.Styles = popupStyles(t)
-	room := popupRoom(p.width, p.height)
-	if p.list.Len() == 0 {
-		return centered(base, b.View(pad(t.Hint.Render(empty), emptyListWidth, lipgloss.NewStyle()), room), p.width)
-	}
-	body := strings.TrimSuffix(p.list.View(), "\n")
-	want := geom.Size{W: lipgloss.Width(strings.Join(p.list.Items(), "\n")) + listIndent, H: lipgloss.Height(body)}
-	return centered(base, b.Render(body, b.Layout(want, room)), p.width)
+func (p *listPopup) draw(t *theme.Theme, base, msg string) string {
+	b := p.lb.SetStyles(popupStyles(t)).SetMsg(msg).SetRoom(popupRoom(p.width, p.height))
+	return centered(base, b.View(), p.width)
 }
 
 // popupBox is a box drawn over the screen: its box, its lines, the content
@@ -340,10 +328,25 @@ type popupBox struct {
 // of the page that has an action decides, a two-way action shows once. The
 // actions are those of keys.PopupActions unless the caller names fewer.
 func keyBox(km *keys.Map, page, title string, actions ...string) popup.Box {
+	return popup.NewBox(keyBoxConfig(km, page, title, actions))
+}
+
+// inputKeyBox returns the keyBox of a line typed that stands centered, between
+// an empty row above and one below it, see inputPopup. The actions are those
+// of keys.PopupActions.
+func inputKeyBox(km *keys.Map, page, title string) popup.Box {
+	c := keyBoxConfig(km, page, title, nil)
+	c.BlankTop, c.BlankBottom = 1, 1
+	return popup.NewBox(c)
+}
+
+// keyBoxConfig is the config of keyBox: the actions of keys.PopupActions
+// when none are named.
+func keyBoxConfig(km *keys.Map, page, title string, actions []string) popup.Config {
 	if len(actions) == 0 {
 		actions = keys.PopupActions[page]
 	}
-	return popup.NewBox(popup.Config{Common: bubble.Common{Title: title, Keys: km.Keymap.View(page)}, TopActions: actions})
+	return popup.Config{Title: title, Keys: km.Keymap.View(page), TopActions: actions}
 }
 
 // layout returns the box p gets: what it asks for in the room it may take.
@@ -550,17 +553,14 @@ func (li *list) render(t *theme.Theme, head string, item func(i int, st func(lip
 const minInputWidth = 40
 
 // inputPopup returns the popup holding a line typed, in box b: text with
-// the cursor at its end, centered between empty rows of the frame with
-// centered, and err as the box's message when set. It is at least
+// the cursor at its end, centered in the box with centered (b is then an
+// inputKeyBox, with its empty rows), and err as the box's message when set. It is at least
 // minInputWidth wide and grows with them up to width, beyond which the start
 // of text is cut, so that its end stays in view.
 func inputPopup(width int, b popup.Box, text, err string, centered bool) popupBox {
 	text += "█"
 	if err != "" {
 		b = b.SetMsg(err)
-	}
-	if centered {
-		b.BlankTop, b.BlankBottom = 1, 1
 	}
 	room := geom.Size{W: width}
 	want := geom.Size{W: max(minInputWidth, ansi.StringWidth(text)), H: 1}

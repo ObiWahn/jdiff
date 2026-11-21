@@ -262,6 +262,38 @@ func (l *listWidget) pageDown(n int) {
 	l.scrollDownTo(n)
 }
 
+// scrollBy moves the window by delta rows for a list whose cursor is hidden: the
+// offset changes at once, the cursor goes with its first row so that window,
+// which keeps the cursor in view, leaves the offset as it is. The offset is
+// never 1 (an indicator for one item, see window): a step down from 0 lands on
+// 2 and a step up from 2 on 0, so every step changes what the view shows.
+func (l *listWidget) scrollBy(delta, n int) {
+	if n <= l.viewH {
+		l.scrollOffset, l.cursor = 0, 0
+		return
+	}
+	top := n - 1 // below three rows window shows the cursor's row alone
+	if l.viewH >= 3 {
+		top = l.clampScrollOff(n, n)
+	}
+	off := min(max(l.scrollOffset+delta, 0), top)
+	if off == 1 && l.viewH >= 3 {
+		off = 0
+		if delta > 0 {
+			off = 2
+		}
+	}
+	l.scrollOffset, l.cursor = off, off
+}
+
+// scrollPage scrolls by the rows the view shows now, dir -1 up or 1 down: the
+// next page starts at the first row the last one hid, so that no row of a text
+// is skipped.
+func (l *listWidget) scrollPage(dir, n int) {
+	off, end := l.window(n, l.viewH)
+	l.scrollBy(dir*max(1, end-off), n)
+}
+
 // lastVisible returns the index of the last item viewItems renders.
 func (l *listWidget) lastVisible(n int) int {
 	_, end := l.window(n, l.viewH)

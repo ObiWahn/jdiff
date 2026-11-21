@@ -41,18 +41,17 @@ editlist = [
 keyedit = [
     { action = "set", keys = ["enter"], label = ["set"], help = "set the row's keys" },
     { action = "add", keys = ["a"], label = ["add"], help = "add a key to the row" },
-    { action = "builtin", keys = ["d", "delete"], display = "d", label = ["built-in"], help = "the row's built-in keys" },
-    { action = "all_builtin", keys = ["D"], label = ["all built-in"], help = "all built-in keys" },
-    { action = "close", keys = ["esc", "q"], display = "esc", label = ["close"], help = "close the popup" },
+    { action = "builtin", keys = ["backspace"], label = ["built-in"], help = "the row's built-in keys" },
+    { action = "all_builtin", keys = ["delete"], label = ["all built-in"], help = "all built-in keys" },
+    { action = "close", keys = ["esc"], label = ["close"], help = "close the popup" },
     { action = "yes", keys = ["y"], label = ["yes"], help = "answer the question yes" },
-    { action = "no", keys = ["n", "esc"], display = "n", label = ["no"], help = "answer the question no" },
+    { action = "no", keys = ["n", "esc"], label = ["no"], help = "answer the question no" },
     { action = "capture_cancel", keys = ["esc"], label = ["cancel"], help = "stop taking keys" },
 ]
 
-# label is the word of a hint, display how it shows the keys instead of what
-# teakeys' names.toml gives (a row has one only where it differs: one of its two
-# keys, or an old word kept); a two-way row (leave, cursor, move_entry) has one
-# word for both ways.
+# label is the word of a hint; the keys show as teakeys' names.toml gives them
+# (a row may have a display to show them otherwise, none of these does); a
+# two-way row (leave, cursor, move_entry) has one word for both ways.
 sortbar = [
     { action = "leave", keys = ["down", "up"], label = ["leave"], help = "leave the bar" },
     { action = "cursor", keys = ["right", "left"], label = ["cursor"], help = "move the cursor" },
@@ -65,7 +64,7 @@ filterbar = [
     { action = "leave", keys = ["down", "up"], label = ["leave"], help = "leave the bar" },
     { action = "cursor", keys = ["right", "left"], label = ["cursor"], help = "move the cursor" },
     { action = "cursor", keys = ["l", "h"], help = "move the cursor" },
-    { action = "toggle", keys = ["space", "enter"], display = "space", label = ["toggle"], help = "toggle" },
+    { action = "toggle", keys = ["space", "enter"], label = ["toggle"], help = "toggle" },
     { action = "erase", keys = ["backspace"], label = ["erase digit"], help = "erase a digit" },
 ]
 

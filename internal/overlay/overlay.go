@@ -1,5 +1,10 @@
 // Package overlay draws a popup over a rendered view: the view shows around
 // the popup, which is clipped to the view's size.
+//
+// It works on rendered strings and handles no keys: Center for the middle,
+// At for a given cell, Room for the most a popup may take (the room to give
+// package popup). Which call for which task is in .claude/usage/overlay.md at
+// the root of the repository; the examples next to this package run as tests.
 package overlay
 
 import (

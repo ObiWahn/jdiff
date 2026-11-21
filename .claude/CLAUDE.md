@@ -4,6 +4,8 @@
 
 - Look for related helpers first and use or extend them instead of writing the same thing again:
   e.g. `lineInput` (with `cancels`), `inputBox`, `box`, `popupFrame`, `overlay`/`overlayAt`,
+  `listPopup` (a `popup.ListBox`: a list with a cursor, or with `hideCursor` a text to scroll),
+  `keyBox`/`inputKeyBox` (a box held once, its hints by `SetState`, its keys by `SetKeys`),
   `windowAt`/`windowAround`, `statusText`/`statusLine`, `toggle`/`saveState`, `termsafe.Text`,
   `cutLeft`.
 
@@ -58,13 +60,14 @@
 
 - **A key is looked up by page.** A page is a name in `keys.Spec.Pages` (`keys.CommitList`, `FileList`,
   `DiffView`, `FlowView`, `DocView`, the popups, the input lines): its own table first, then the shared
-  ones. Code on a page asks `cfg.Keys.View(page)` or `cfg.Keys.Key(page, k)`. `cfg.Keys.Row(action)` takes
+  ones. Code on a page asks `cfg.Keys.View(page)` or `cfg.Keys.Key(page, k)`. `cfg.Keys.Action(action)` takes
   the first table of `Spec.Tables` whatever the page: use it only for words (labels, help, settings),
   which are on one row of the action. `statusKeys` takes the keys from the page (`barKeys.page`) and the
-  labels from `Row(action)`, because a page's own rows may have none.
-- **Keys are shown only through `internal/teakeys`**: `Display` (one key), `Shown` (a row, `↑↓` once),
-  `Text` (the `{action}` placeholders, `keys.Map.Text` calls it), `ViewBinding`. jdiff has no table of
-  key names of its own. A row that must look different has a `display` in `keybindings.toml`.
+  labels from `Action(action)`, because a page's own rows may have none.
+- **Keys are shown only through `internal/teakeys`**: `Shown` (all keys of an action, `↑↓` once),
+  `ShownFirst` and `ShownFirstOfAction` (one key, as a hint names it), `ShownOfAction` (a row held, or keys
+  in no row yet), `Lines` (the help), `Text` (the `{action}` placeholders, `keys.Map.Text` calls it),
+  `ViewBinding`. `Display` is deprecated. jdiff has no table of key names of its own. A row that must look different has a `display` in `keybindings.toml`.
 - **Collisions.** `Problems()` refuses a key with two actions in one table, or on one page across its
   tables; the same action in several tables is fine. It runs on the built-in file (`keyOrderProblems`,
   `TestKeybindingsFile`) and on the user's file when it is read (`keys.Load`): with a problem the

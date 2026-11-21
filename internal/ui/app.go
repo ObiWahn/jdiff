@@ -11,6 +11,7 @@ import (
 	"jdiff/internal/config"
 	"jdiff/internal/gitsrc"
 	"jdiff/internal/keys"
+	"jdiff/internal/popup"
 	"jdiff/internal/source"
 	"jdiff/internal/termsafe"
 	"jdiff/watch"
@@ -44,6 +45,7 @@ type App struct {
 type diffPopup struct {
 	run     DiffFunc
 	isRev   func(ctx context.Context, arg string) bool
+	box     popup.Box // held: its hint of current shows only while there is a git diff command
 	input   *lineInput
 	err     string
 	running bool
@@ -63,7 +65,11 @@ func NewApp(cfg *config.Config, view tea.Model, gitDiff DiffFunc) *App {
 // newApp returns the app showing view, which wrap puts in its wrappers, as
 // it does the views that replace it. The tests choose the wrappers.
 func newApp(cfg *config.Config, view tea.Model, wrap func(tea.Model) tea.Model, gitDiff DiffFunc) *App {
-	return &App{Model: wrap(view), view: view, wrap: wrap, cfg: cfg, popup: diffPopup{run: gitDiff}}
+	s := &App{Model: wrap(view), view: view, wrap: wrap, cfg: cfg, popup: diffPopup{run: gitDiff}}
+	// The hook reads the app, a pointer which Update returns as it is.
+	s.popup.box = inputKeyBox(cfg.Keys, keys.GitDiffLine, "git diff").
+		SetState("current", popup.ActionState{Applies: func() bool { _, ok := s.current(); return ok }})
+	return s
 }
 
 // WithRevisions sets how the popup of git diff tells revisions from paths,
@@ -119,6 +125,8 @@ func (s *App) current() ([]string, bool) {
 
 func (s *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case keysChangedMsg:
+		s.popup.box = s.popup.box.SetKeys(s.cfg.Keys.View(keys.GitDiffLine))
 	case tea.WindowSizeMsg:
 		s.width, s.height = msg.Width, msg.Height
 	case askDiffMsg:
@@ -357,11 +365,7 @@ func (s *App) frame() string {
 		return base
 	}
 	t := s.cfg.Theme
-	shown := []string{"done", "cancel"}
-	if _, ok := s.current(); ok {
-		shown = []string{"done", "current", "cancel"}
-	}
-	b := keyBox(s.cfg.Keys, keys.GitDiffLine, "git diff", shown...)
+	b := s.popup.box
 	if s.popup.running {
 		b = b.SetMsg("running git diff…")
 	}

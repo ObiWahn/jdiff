@@ -32,6 +32,14 @@ type ScrollListConfig[T any] struct {
 	// Render returns the text of one row; called only for the visible rows.
 	// nil prints the item with fmt.Sprint (a string as it is).
 	Render func(item T, row RowState) string
+	// HideCursor makes the list a text to scroll: no cursor is drawn, and the
+	// keys of move and page scroll the window itself at once, not the cursor
+	// that the window follows at the scroll-off. The scroll indicators stay.
+	// The rule of the indicators stays too (none for a single item), so a step
+	// from the top lands on the third row. Use it for a help or a log to
+	// read; a list whose rows the user picks keeps its cursor, and Blur only
+	// stops drawing it.
+	HideCursor bool
 }
 
 // DefaultScrollListConfig returns a config with the default look
@@ -156,7 +164,8 @@ func (l ScrollList[T]) MoveTo(idx int) ScrollList[T] {
 // Focus gives the list the keyboard: View shows the cursor.
 func (l ScrollList[T]) Focus() ScrollList[T] { l.focused = true; return l }
 
-// Blur takes the keyboard away: View shows no cursor.
+// Blur takes the keyboard away: View shows no cursor, which still moves. A text
+// to read wants HideCursor in the config instead.
 func (l ScrollList[T]) Blur() ScrollList[T] { l.focused = false; return l }
 
 // Focused reports whether the list has the keyboard.
@@ -174,6 +183,19 @@ func (l ScrollList[T]) Update(msg tea.Msg) (ScrollList[T], tea.Cmd) {
 	}
 	n := len(l.items)
 	k := l.keys
+	if l.cfg.HideCursor {
+		switch {
+		case key.Matches(km, k.Up):
+			l.list.scrollBy(-1, n)
+		case key.Matches(km, k.Down):
+			l.list.scrollBy(1, n)
+		case key.Matches(km, k.PageUp):
+			l.list.scrollPage(-1, n)
+		case key.Matches(km, k.PageDown):
+			l.list.scrollPage(1, n)
+		}
+		return l, nil
+	}
 	switch {
 	case key.Matches(km, k.Up):
 		l.list.up(n, false)
@@ -191,7 +213,7 @@ func (l ScrollList[T]) Update(msg tea.Msg) (ScrollList[T], tea.Cmd) {
 func (l ScrollList[T]) View() string {
 	n := len(l.items)
 	out := l.list.viewItems(n, l.list.viewH, l.cfg.Indicators, l.cfg.IndicatorStyle, func(i int) string {
-		isCursor := l.focused && i == l.list.cursor
+		isCursor := l.focused && !l.cfg.HideCursor && i == l.list.cursor
 		text := l.cfg.Render(l.items[i], RowState{Index: i, Cursor: isCursor})
 		if isCursor {
 			if l.inactive && l.cfg.CursorInactive.Glyph != "" {

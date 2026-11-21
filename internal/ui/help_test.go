@@ -7,11 +7,9 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"jdiff/internal/config"
-	"jdiff/internal/geom"
 	"jdiff/internal/keys"
 )
 
@@ -54,10 +52,19 @@ func TestHelpScrolls(t *testing.T) {
 	if len(rows) != 8 || arrow(rows[0], "↑") || !arrow(rows[7], "↓") {
 		t.Fatalf("at the top: want 8 rows, an arrow below and none above:\n%q", rows)
 	}
-	if !strings.Contains(ansi.Strip(h.frame()), "▶") { // a list scrolls when its cursor does: it shows
-		t.Errorf("the help shows no cursor:\n%s", ansi.Strip(h.frame()))
+	if strings.Contains(ansi.Strip(h.frame()), "▶") { // a text to read: no cursor, and it scrolls all the same
+		t.Errorf("the help shows a cursor:\n%s", ansi.Strip(h.frame()))
 	}
-	for range 20 { // a page is a row here: the list keeps rows around its cursor
+	top := h.frame()
+	pressRoot(h, "j")
+	if h.frame() == top {
+		t.Errorf("the first j did not scroll the help:\n%s", ansi.Strip(top))
+	}
+	pressRoot(h, "k")
+	if h.frame() != top {
+		t.Errorf("k after j is not the top again:\n%s", ansi.Strip(h.frame()))
+	}
+	for range 3 { // a page is the rows the view shows
 		pressRoot(h, "pgdown")
 	}
 	if rows = popupRows(h.frame()); !arrow(rows[0], "↑") || !arrow(rows[7], "↓") {
@@ -197,8 +204,8 @@ func TestHelpScrollSweep(t *testing.T) {
 			h.Update(tea.WindowSizeMsg{Width: 80, Height: height})
 			pressRoot(h, "?")
 			rows = min(rows, n) // room for more: the box stays at the lines' height
-			if h.visible() != rows {
-				t.Fatalf("height %d: %d rows in the box, want %d", height, h.visible(), rows)
+			if got := len(popupRows(h.frame())); got != rows {
+				t.Fatalf("height %d: %d rows in the box, want %d", height, got, rows)
 			}
 			keys := append(slices.Repeat([]string{"j"}, n+2), slices.Repeat([]string{"k"}, n+2)...)
 			for step, k := range append([]string{""}, keys...) {
@@ -246,6 +253,10 @@ func TestHelpScrollSweep(t *testing.T) {
 	}
 }
 
+// listIndent is the columns in front of a row of the help, the list's indent:
+// the oracle of the sweep below, not read from the list.
+const listIndent = 2
+
 // TestHelpWrapsSweep checks at each width that the help shows all its words,
 // wrapping what does not fit instead of cutting it. The widths go from the
 // least with a column left for the words, keyW+9, up to one past all fit; 80
@@ -253,7 +264,7 @@ func TestHelpScrollSweep(t *testing.T) {
 // widest row, with border and padding.
 // helpBoxWidth is the width of the popup of h, borders included.
 func helpBoxWidth(h *Help) int {
-	return h.lp.box.Layout(geom.Size{W: lipgloss.Width(strings.Join(h.rows, "\n")) + listIndent}, h.room()).Outer.W
+	return h.lp.lb.Size().W
 }
 
 // A popup opens on the key of its opener and closes on it again, as the close

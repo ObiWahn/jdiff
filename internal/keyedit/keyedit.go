@@ -1,15 +1,23 @@
 // Package keyedit is a popup that changes the keys of an application's
 // keymap (internal/keymap): the rows with keys, table by table, * for a row
 // whose keys the user's file changed; enter takes the keys pressed next as
-// the row's (two for a two-way action), a adds one, d gives the row's action
-// its built-in keys again, D all of them after a y/n question. It saves through the callbacks of Config, which write the user's
+// the row's (two for a two-way action), a adds one, backspace gives the row's
+// action its built-in keys again, delete all of them after a y/n question. It saves through the callbacks of Config, which write the user's
 // file (keymap's SaveUser and ResetUser) and return the keys that apply
 // then: the popup itself writes nothing. Give it its space with SetSize and
 // draw its View over the screen with the overlay package.
+//
+// Two keymaps are in play: the one it edits (New's second argument) and the
+// page of the application's keymap its own keys come from (Config.Keys, with
+// the Actions). The wiring, step by step, and what to check at startup are in
+// .claude/usage/keyedit.md at the root of the repository; the examples next
+// to this package run as tests.
 package keyedit
 
 import (
+	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -119,7 +127,10 @@ type Config struct {
 	// Save makes rows, the keys of each row, the rows of action in table, nil
 	// the built-in ones, and returns the keys that apply then, or why not:
 	// Builtin.SaveUser with the user's file. The first line of its error
-	// shows in the bottom border. Reset gives all actions their built-in
+	// shows in the bottom border; a *keymap.ReplacedError, which SaveUser
+	// returns next to the keys when it replaced a file that had a problem, is
+	// no error here: the keys apply and the border says where the old file is
+	// and how much was dropped. Reset gives all actions their built-in
 	// keys: Builtin.ResetUser. Both must be set.
 	Save  func(table, action string, rows [][]string) (*keymap.Keymap, error)
 	Reset func() (*keymap.Keymap, error)
@@ -135,22 +146,22 @@ type Config struct {
 type line struct {
 	table   string
 	index   int
-	row     keymap.Row
+	row     keymap.ActionContext
 	changed bool
 }
 
 // lines returns the rows with keys of km, table by table, compared with
 // builtin.
 func lines(km, builtin *keymap.Keymap) []line {
-	sameKeys := func(a, b keymap.Row) bool { return slices.Equal(a.Keys, b.Keys) }
+	sameKeys := func(a, b keymap.ActionContext) bool { return slices.Equal(a.Keys, b.Keys) }
 	var out []line
 	for _, t := range km.Tables() {
 		index := map[string]int{}
-		for _, r := range km.Rows(t) {
-			i := index[r.Action]
-			index[r.Action]++
+		for _, r := range km.Actions(t) {
+			i := index[r.Name]
+			index[r.Name]++
 			if len(r.Keys) > 0 {
-				changed := !slices.EqualFunc(km.RowsIn(t, r.Action), builtin.RowsIn(t, r.Action), sameKeys)
+				changed := !slices.EqualFunc(km.ActionsIn(t, r.Name), builtin.ActionsIn(t, r.Name), sameKeys)
 				out = append(out, line{t, i, r, changed})
 			}
 		}
@@ -158,15 +169,23 @@ func lines(km, builtin *keymap.Keymap) []line {
 	return out
 }
 
+// shownKeys returns the keys of row as the rest of the application shows
+// them: its display, else each key spelled, the pair of a two-way action once.
+func shownKeys(km *keymap.Keymap, row keymap.ActionContext) string {
+	return teakeys.ShownOfAction(row, km.TwoWay(row.Name))
+}
+
 // texts returns lines as the list shows them: * for a changed row, its
-// table, its keys as the file writes them and its help, the columns aligned,
+// table, its keys as shownKeys shows them and its help, the columns aligned,
 // and the width of the widest, which the popup keeps while the list scrolls
 // (View pads the rows to it).
 func texts(km *keymap.Keymap, lines []line) ([]string, int) {
 	tableW, keysW := 0, 0
-	for _, l := range lines {
+	shown := make([]string, len(lines))
+	for i, l := range lines {
+		shown[i] = shownKeys(km, l.row)
 		tableW = max(tableW, ansi.StringWidth(l.table))
-		keysW = max(keysW, ansi.StringWidth(strings.Join(l.row.Keys, " ")))
+		keysW = max(keysW, ansi.StringWidth(shown[i]))
 	}
 	out := make([]string, len(lines))
 	w := 0
@@ -175,7 +194,7 @@ func texts(km *keymap.Keymap, lines []line) ([]string, int) {
 		if l.changed {
 			mark = "*"
 		}
-		out[i] = mark + " " + pad(l.table, tableW) + "  " + pad(strings.Join(l.row.Keys, " "), keysW) + "  " + km.Text(l.row.Help)
+		out[i] = mark + " " + pad(l.table, tableW) + "  " + pad(shown[i], keysW) + "  " + km.Text(l.row.Help)
 		w = max(w, ansi.StringWidth(out[i]))
 	}
 	return out, w
@@ -313,7 +332,7 @@ func (m Model) Update(msg tea.KeyPressMsg) (Model, Result) {
 	if !ok {
 		return m, Open
 	}
-	twoWay := m.km.TwoWay(l.row.Action)
+	twoWay := m.km.TwoWay(l.row.Name)
 	switch {
 	case key.Matches(msg, k.Set):
 		want := 1
@@ -323,16 +342,16 @@ func (m Model) Update(msg tea.KeyPressMsg) (Model, Result) {
 		m.capture, m.capturing = capture{line: l, want: want}, true
 	case key.Matches(msg, k.Add):
 		if twoWay {
-			m.msg = l.row.Action + " takes two keys, one each way: " + k.Set.Help().Key + " sets them"
+			m.msg = l.row.Name + " takes two keys, one each way: " + k.Set.Help().Key + " sets them"
 			return m, Open
 		}
 		m.capture, m.capturing = capture{line: l, add: true, want: 1}, true
 	case key.Matches(msg, k.Builtin):
 		if !l.changed {
-			m.msg = l.row.Action + " in " + l.table + " has the built-in keys"
+			m.msg = l.row.Name + " in " + l.table + " has the built-in keys"
 			return m, Open
 		}
-		return m.save(l.table, l.row.Action, nil)
+		return m.save(l.table, l.row.Name, nil)
 	case key.Matches(msg, k.AllBuiltin):
 		if !slices.ContainsFunc(m.lines, func(l line) bool { return l.changed }) {
 			m.msg = "all keys are the built-in ones"
@@ -362,9 +381,9 @@ func (m Model) press(msg tea.KeyPressMsg) (Model, Result) {
 		return m, Open
 	}
 	m.capturing = false
-	action := c.line.row.Action
+	action := c.line.row.Name
 	var rows [][]string
-	for _, r := range m.km.RowsIn(c.line.table, action) {
+	for _, r := range m.km.ActionsIn(c.line.table, action) {
 		rows = append(rows, r.Keys)
 	}
 	if c.add {
@@ -408,14 +427,31 @@ func (m Model) answer(msg tea.KeyPressMsg) (Model, Result) {
 }
 
 // save makes rows the keys of action in table through Config.Save, or says
-// why not.
+// why not. A *keymap.ReplacedError is no failure: the file had a problem, Save
+// replaced it, and the keys apply; the message says where the old file is.
 func (m Model) save(table, action string, rows [][]string) (Model, Result) {
 	km, err := m.cfg.Save(table, action, rows)
-	if err != nil {
+	var replaced *keymap.ReplacedError
+	switch {
+	case errors.As(err, &replaced):
+		m = m.setKeymap(km)
+		m.msg = replacedNote(replaced)
+		return m, Changed
+	case err != nil:
 		m.msg = firstLine(err)
 		return m, Open
 	}
 	return m.setKeymap(km), Changed
+}
+
+// replacedNote is the message after a save that replaced the user's file: the
+// name of the backup, not its path, and how much was dropped.
+func replacedNote(e *keymap.ReplacedError) string {
+	note := "saved; the old file is " + filepath.Base(e.Backup)
+	if n := len(e.Dropped); n > 0 {
+		note += fmt.Sprintf(", %d dropped", n)
+	}
+	return note
 }
 
 func firstLine(err error) string {
@@ -429,7 +465,7 @@ func firstLine(err error) string {
 func (m Model) frame() popup.Frame {
 	return popup.Frame{
 		Title:    m.cfg.Title,
-		Top:      []key.Binding{m.keys.Set, m.keys.Add, m.keys.Builtin, m.keys.AllBuiltin, m.keys.Close},
+		Top:      []key.Binding{m.keys.Set, m.keys.Close, m.keys.Add, m.keys.Builtin, m.keys.AllBuiltin},
 		Bottom:   []key.Binding{changedNote},
 		Msg:      m.msg,
 		Styles:   m.cfg.Styles,
@@ -465,7 +501,7 @@ func (m Model) View() string {
 // large as limit: what to press and the keys pressed so far, centred.
 func (m Model) captureView(limit geom.Size) string {
 	c := m.capture
-	keys := strings.Join(c.line.row.Keys, " ")
+	keys := shownKeys(m.km, c.line.row)
 	prompt := "press the key in place of " + keys
 	switch {
 	case c.add:
@@ -473,8 +509,9 @@ func (m Model) captureView(limit geom.Size) string {
 	case c.want > 1:
 		prompt = fmt.Sprintf("press key %d of %d in place of %s", len(c.pressed)+1, c.want, keys)
 	}
-	f := popup.Frame{Title: c.line.row.Action + " in " + c.line.table, Top: []key.Binding{m.keys.Cancel}, Styles: m.cfg.Styles}
-	body := []string{prompt, "", strings.Join(c.pressed, " ") + typedEnd}
+	f := popup.Frame{Title: c.line.row.Name + " in " + c.line.table, Top: []key.Binding{m.keys.Cancel}, Styles: m.cfg.Styles}
+	typed := shownKeys(m.km, keymap.ActionContext{Name: c.line.row.Name, Keys: c.pressed})
+	body := []string{prompt, "", typed + typedEnd}
 	l := f.Layout(geom.Size{W: lipgloss.Width(strings.Join(body, "\n")), H: len(body)}, geom.Size{W: limit.W})
 	for i, line := range body {
 		body[i] = strings.Repeat(" ", max(l.Inner.W-ansi.StringWidth(line), 0)/2) + line

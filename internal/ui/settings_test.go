@@ -481,7 +481,7 @@ func openKeymap(t *testing.T, width, height int, text string) (*SettingsPopup, s
 func keymapTo(t *testing.T, s *SettingsPopup, page, action, key string) {
 	t.Helper()
 	i := slices.IndexFunc(keyLines(s.cfg.Keys), func(l keyLine) bool {
-		return l.page == page && l.row.Action == action && slices.Contains(l.row.Keys, key)
+		return l.page == page && l.row.Name == action && slices.Contains(l.row.Keys, key)
 	})
 	if i < 0 {
 		t.Fatalf("no row of %s with %s in %s", action, key, page)
@@ -525,7 +525,7 @@ func TestSettingsKeymap(t *testing.T) {
 		t.Errorf("a conflict: x %+v, not shown:\n%s", cfg.Keys.Key(keys.DiffView, "x"), view())
 	}
 	pressRoot(s, "a", "y")
-	if r := rowsOf(cfg.Keys.Rows("diff_view"), "pane"); len(r) != 1 || !slices.Equal(r[0].Keys, []string{"x", "y"}) || strings.Contains(view(), "has two actions") {
+	if r := rowsOf(cfg.Keys.Actions("diff_view"), "pane"); len(r) != 1 || !slices.Equal(r[0].Keys, []string{"x", "y"}) || strings.Contains(view(), "has two actions") {
 		t.Errorf("a y: %+v:\n%s", r, view())
 	}
 	pressRoot(s, "a", "x")
@@ -540,11 +540,11 @@ func TestSettingsKeymap(t *testing.T) {
 	// Two ways: two keys, in the order of the row.
 	keymapTo(t, s, "diff_view", "change", "]")
 	pressRoot(s, "enter", "f9")
-	if v := view(); !s.dialog.Capturing() || !strings.Contains(v, "key 2 of 2") || !strings.Contains(v, "f9█") {
+	if v := view(); !s.dialog.Capturing() || !strings.Contains(v, "key 2 of 2") || !strings.Contains(v, "F9█") {
 		t.Fatalf("f9: want the second key asked for:\n%s", v)
 	}
 	pressRoot(s, "ctrl+g")
-	if r := rowsOf(cfg.Keys.Rows("diff_view"), "change"); len(r) != 1 || !slices.Equal(r[0].Keys, []string{"f9", "ctrl+g"}) {
+	if r := rowsOf(cfg.Keys.Actions("diff_view"), "change"); len(r) != 1 || !slices.Equal(r[0].Keys, []string{"f9", "ctrl+g"}) {
 		t.Errorf("f9 ctrl+g: %+v:\n%s", r, view())
 	}
 	if !strings.Contains(saved(), `{ action = "change", keys = ["f9", "ctrl+g"] }`) {
@@ -557,7 +557,7 @@ func TestSettingsKeymap(t *testing.T) {
 
 	keymapTo(t, s, "diff_view", "set_mark", "m<letter>")
 	pressRoot(s, "enter", "M")
-	if r := cfg.Keys.Row("set_mark"); !slices.Equal(r.Keys, []string{"M<letter>"}) {
+	if r := cfg.Keys.Action("set_mark"); !slices.Equal(r.Keys, []string{"M<letter>"}) {
 		t.Errorf("M on set_mark: %q", r.Keys)
 	}
 
@@ -612,8 +612,8 @@ func TestSettingsKeymapReset(t *testing.T) {
 			t.Fatalf("D: no question:\n%s", v)
 		}
 		pressRoot(s, "j", no) // j is no answer
-		if s.dialog.Asking() || !cfg.HasUserKeys() || cfg.Keys.Row("wrap").Keys[0] != "Z" {
-			t.Errorf("D j %s: asking %v, file %v, wrap %q; want it kept", no, s.dialog.Asking(), cfg.HasUserKeys(), cfg.Keys.Row("wrap").Keys)
+		if s.dialog.Asking() || !cfg.HasUserKeys() || cfg.Keys.Action("wrap").Keys[0] != "Z" {
+			t.Errorf("D j %s: asking %v, file %v, wrap %q; want it kept", no, s.dialog.Asking(), cfg.HasUserKeys(), cfg.Keys.Action("wrap").Keys)
 		}
 	}
 	pressRoot(s, "D", "y")
@@ -1185,30 +1185,30 @@ func TestKeybindingsDoc(t *testing.T) {
 	}
 	pages := []struct {
 		heading string
-		rows    []keymap.Row
+		rows    []keymap.ActionContext
 	}{
-		{"Commit list (`jdiff log`)", p.Rows(keys.CommitList)},
-		{"File list", p.Rows(keys.FileList)},
-		{"Diff view", p.Rows(keys.DiffView)},
-		{"Flow view", p.Rows(keys.FlowView)},
-		{"README (`jdiff --readme`)", p.Rows(keys.DocView)},
-		{"Everywhere", p.Rows(keys.Everywhere)},
-		{"All popups (`popup`)", p.Rows(keys.Popup)},
-		{"Help (`help_popup`)", p.Rows(keys.HelpPopup)},
-		{"Jump marks (`marks_popup`)", p.Rows(keys.MarksPopup)},
-		{"Settings (`settings_popup`)", p.Rows(keys.SettingsPopup)},
-		{"Patterns of ignored_hide (`ignored_hide`)", p.Rows(keys.IgnoredHide)},
-		{"Keys (`keys_popup`)", p.Rows(keys.KeysPopup)},
-		{"Input lines (`input_line`)", p.Rows(keys.InputLine)},
-		{"Another git diff (`git_diff_line`)", p.Rows(keys.GitDiffLine)},
-		{"Search (`search_line`)", p.Rows(keys.SearchLine)},
-		{"While the terminal is too small (`too_small`)", p.Rows(keys.TooSmall)},
+		{"Commit list (`jdiff log`)", p.Actions(keys.CommitList)},
+		{"File list", p.Actions(keys.FileList)},
+		{"Diff view", p.Actions(keys.DiffView)},
+		{"Flow view", p.Actions(keys.FlowView)},
+		{"README (`jdiff --readme`)", p.Actions(keys.DocView)},
+		{"Everywhere", p.Actions(keys.Everywhere)},
+		{"All popups (`popup`)", p.Actions(keys.Popup)},
+		{"Help (`help_popup`)", p.Actions(keys.HelpPopup)},
+		{"Jump marks (`marks_popup`)", p.Actions(keys.MarksPopup)},
+		{"Settings (`settings_popup`)", p.Actions(keys.SettingsPopup)},
+		{"Patterns of ignored_hide (`ignored_hide`)", p.Actions(keys.IgnoredHide)},
+		{"Keys (`keys_popup`)", p.Actions(keys.KeysPopup)},
+		{"Input lines (`input_line`)", p.Actions(keys.InputLine)},
+		{"Another git diff (`git_diff_line`)", p.Actions(keys.GitDiffLine)},
+		{"Search (`search_line`)", p.Actions(keys.SearchLine)},
+		{"While the terminal is too small (`too_small`)", p.Actions(keys.TooSmall)},
 	}
 	for _, c := range pages {
 		var want []string
 		for _, r := range c.rows {
 			for _, k := range r.Keys {
-				want = append(want, teakeys.Display(k))
+				want = append(want, teakeys.ShownOfAction(keymap.ActionContext{Keys: []string{k}}, false))
 			}
 		}
 		if !slices.Equal(inDoc[c.heading], want) {

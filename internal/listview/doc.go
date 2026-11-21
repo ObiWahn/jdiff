@@ -10,4 +10,9 @@
 // glyphs, styles, the indicator texts and ScrollOff come from the config;
 // focus is state (Focus, Blur, SetInactive). Value semantics: every method
 // returns an updated copy, and a list never writes into a slice it was given.
+//
+// Which call for which task (the keys a list needs, SetViewH every frame,
+// selection and actions, the current item, MoveTo or SetCursor) is in
+// .claude/usage/listview.md at the root of the repository; the examples next
+// to this package run as tests.
 package listview

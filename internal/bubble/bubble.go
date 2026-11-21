@@ -10,6 +10,10 @@
 // that has the actions it needs it panics when it is made (Need). Its default
 // look is that of the zero Theme. A bubble changes them while it runs with its setters (SetKeys when
 // the user changed a key, SetTheme when the user picked another theme).
+//
+// How to use Common and Need, and the conventions every bubble follows, are in
+// .claude/usage/bubble.md and .claude/usage/conventions.md at the root of the
+// repository; the examples next to this package run as tests.
 package bubble
 
 import (

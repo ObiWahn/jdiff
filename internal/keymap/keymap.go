@@ -1,6 +1,10 @@
 // Package keymap binds the keys of an application's pages to actions, read
 // from a TOML file, so that the code switches on actions, never on keys.
 //
+// Which call for which task (Key, View and Missing, Problems, a user's file and
+// a dialog that changes keys, the help) is in .claude/usage/keymap.md at the root
+// of the repository; the examples next to this package run as tests.
+//
 // The file has tables of rows, each named in Spec.Tables, and the table help,
 // the lines of a help page:
 //
@@ -68,9 +72,12 @@ import (
 	"github.com/BurntSushi/toml"
 )
 
-// Row is a row of a table.
-type Row struct {
-	Action  string
+// ActionContext is an action as a table lists it: its name, its keys and the
+// words that show them (label, help, setting, display). A table may hold
+// several of one name, one for each set of keys. The file names it with the key
+// action, whatever the field is called.
+type ActionContext struct {
+	Name    string `toml:"action"`
 	Keys    []string
 	Label   []string
 	Help    string
@@ -82,7 +89,7 @@ type Row struct {
 }
 
 // LabelOf returns the word of the status bar in state, "" when there is none.
-func (r Row) LabelOf(state int) string {
+func (r ActionContext) LabelOf(state int) string {
 	if state < len(r.Label) {
 		return r.Label[state]
 	}
@@ -98,9 +105,14 @@ type HelpLine struct {
 	Sub                          bool
 }
 
+// SharePair says that the actions A and B may share a key on Page: a page of
+// Spec.Pages, or a table, which is the page of its own name; "" is every page
+// and every table. It is symmetric.
+type SharePair struct{ Page, A, B string }
+
 // Spec describes the tables of a file and how keys are looked up in them.
 type Spec struct {
-	// Tables names the tables, in the order an action is looked up (Row):
+	// Tables names the tables, in the order an action is looked up (Action):
 	// the first table with the action gives its keys and words.
 	Tables []string
 	// Pages lists for each page the entries its keys are looked up in, in
@@ -109,7 +121,7 @@ type Spec struct {
 	// the rows of one action of a table, "t0.x1": a page that takes a key of
 	// another table, as a popup that closes on the key of a global action, names
 	// that action and not the whole table, so that only it counts on the page
-	// (Conflicts, Key, RowsOn). A page may list any number of entries; naming a
+	// (Conflicts, Key, ActionsOn); no application uses it today. A page may list any number of entries; naming a
 	// table and one of its actions, or an entry twice, is an error (Parse).
 	Pages map[string][]string
 	// TwoWay lists the actions whose rows take two keys, one for each way.
@@ -121,12 +133,20 @@ type Spec struct {
 	// (Conflicts). A widget that has such states exports its sets, and the
 	// application lists them here.
 	MayShareKey [][]string
+	// MayShareKeyPairs names the pairs of actions that never act together, one
+	// pair at a time and for one page, where MayShareKey names whole sets for
+	// every page. Use it when the sets would let through a pair that does act
+	// together (two dialogs with the same actions, one where they collide).
+	// Either allows a pair; a pair of neither still conflicts (Conflicts). A pair
+	// is the application's claim, which the check cannot verify: the application
+	// asks the action of the state first (ExampleSpec_MayShareKeyPairs_state).
+	MayShareKeyPairs []SharePair
 }
 
 // Keymap is a file read with its Spec. Its methods do not change it.
 type Keymap struct {
 	spec   Spec
-	tables map[string][]Row
+	tables map[string][]ActionContext
 	help   []HelpLine
 }
 
@@ -148,13 +168,13 @@ func Parse(text string, s Spec) (*Keymap, error) {
 	if err != nil {
 		return nil, err
 	}
-	m := &Keymap{spec: s, tables: map[string][]Row{}}
+	m := &Keymap{spec: s, tables: map[string][]ActionContext{}}
 	for name, p := range raw {
 		switch {
 		case name == helpTable:
 			err = md.PrimitiveDecode(p, &m.help)
 		case slices.Contains(s.Tables, name):
-			var rows []Row
+			var rows []ActionContext
 			err = md.PrimitiveDecode(p, &rows)
 			for i := range rows {
 				rows[i].Keys = keyNames(rows[i].Keys)
@@ -185,7 +205,7 @@ func Parse(text string, s Spec) (*Keymap, error) {
 type entry struct{ table, action string }
 
 // has reports whether the row r is one the entry takes.
-func (e entry) has(r Row) bool { return e.action == "" || r.Action == e.action }
+func (e entry) has(r ActionContext) bool { return e.action == "" || r.Name == e.action }
 
 // checkPage returns what is wrong with the entries of page in s, except an
 // action the table has no row of, which Parse finds once the tables are read.
@@ -232,8 +252,9 @@ func (m *Keymap) pageEntries(page string) iter.Seq[entry] {
 	}
 }
 
-// Rows returns the rows of table.
-func (m *Keymap) Rows(table string) []Row { return slices.Clone(m.tables[table]) }
+// Actions returns the actions of table, one ActionContext for each row of the
+// file.
+func (m *Keymap) Actions(table string) []ActionContext { return slices.Clone(m.tables[table]) }
 
 // Tables returns the tables of Spec.Tables, in their order: a dialog that
 // lists all rows goes through them.
@@ -243,56 +264,58 @@ func (m *Keymap) Tables() []string { return slices.Clone(m.spec.Tables) }
 // keys, one for each way.
 func (m *Keymap) TwoWay(action string) bool { return slices.Contains(m.spec.TwoWay, action) }
 
-// Row returns the row that gives the keys and words of action: the first in
-// the first table of Spec.Tables that has it. Without one, it has no keys.
-func (m *Keymap) Row(action string) Row {
-	if rows := m.RowsOf(action); len(rows) > 0 {
+// Action returns the ActionContext that gives the keys and words of action:
+// the first in the first table of Spec.Tables that has it. Without one, it has
+// no keys. Use it for the words of an action; a key is looked up by page (Key,
+// View).
+func (m *Keymap) Action(action string) ActionContext {
+	if rows := m.ActionsOf(action); len(rows) > 0 {
 		return rows[0]
 	}
-	return Row{}
+	return ActionContext{}
 }
 
-// RowsOf returns the rows of action in the first table that has it, in the
-// order of Row.
-func (m *Keymap) RowsOf(action string) []Row {
+// ActionsOf returns the rows of action in the first table that has it, in the
+// order of Action.
+func (m *Keymap) ActionsOf(action string) []ActionContext {
 	for _, t := range m.spec.Tables {
-		if of := m.RowsIn(t, action); len(of) > 0 {
+		if of := m.ActionsIn(t, action); len(of) > 0 {
 			return of
 		}
 	}
 	return nil
 }
 
-// RowsIn returns the rows of action in table, nil when it has none: a widget
+// ActionsIn returns the rows of action in table, nil when it has none: a widget
 // takes its keys from the table its application names.
-func (m *Keymap) RowsIn(table, action string) []Row {
-	var of []Row
+func (m *Keymap) ActionsIn(table, action string) []ActionContext {
+	var of []ActionContext
 	for _, r := range m.tables[table] {
-		if r.Action == action {
+		if r.Name == action {
 			of = append(of, r)
 		}
 	}
 	return of
 }
 
-// RowsAt returns the rows of action in table, in the first table that has
+// ActionsAt returns the rows of action in table, in the first table that has
 // it when table is empty.
-func (m *Keymap) RowsAt(table, action string) []Row {
+func (m *Keymap) ActionsAt(table, action string) []ActionContext {
 	if table == "" {
-		return m.RowsOf(action)
+		return m.ActionsOf(action)
 	}
-	return m.RowsIn(table, action)
+	return m.ActionsIn(table, action)
 }
 
-// RowsOn returns the rows of action in the first entry of page that has it,
+// ActionsOn returns the rows of action in the first entry of page that has it,
 // the entries Key looks keys up in: a table, or an entry "t0.x1" for the
 // action x1 only; nil when none has it: a popup shows the keys of its page.
-func (m *Keymap) RowsOn(page, action string) []Row {
+func (m *Keymap) ActionsOn(page, action string) []ActionContext {
 	for e := range m.pageEntries(page) {
 		if e.action != "" && e.action != action {
 			continue
 		}
-		if of := m.RowsIn(e.table, action); len(of) > 0 {
+		if of := m.ActionsIn(e.table, action); len(of) > 0 {
 			return of
 		}
 	}
@@ -324,13 +347,13 @@ func (p KeyMapView) IsZero() bool { return p.km == nil }
 // Name returns the name of the page ("" for the zero KeyMapView).
 func (p KeyMapView) Name() string { return p.name }
 
-// Rows returns the rows of action on p, in the first table of the page that
-// has it (RowsOn); nil when none has it, and for the zero KeyMapView.
-func (p KeyMapView) Rows(action string) []Row {
+// Actions returns the rows of action on p, in the first table of the page that
+// has it (ActionsOn); nil when none has it, and for the zero KeyMapView.
+func (p KeyMapView) Actions(action string) []ActionContext {
 	if p.km == nil {
 		return nil
 	}
-	return p.km.RowsOn(p.name, action)
+	return p.km.ActionsOn(p.name, action)
 }
 
 // Key returns what key k, named as a key press names it, does on p (Key); no
@@ -353,7 +376,7 @@ func (p KeyMapView) TwoWay(action string) bool { return p.km != nil && p.km.TwoW
 func (p KeyMapView) Missing(actions ...string) []string {
 	var missing []string
 	for _, a := range actions {
-		if len(p.Rows(a)) == 0 {
+		if len(p.Actions(a)) == 0 {
 			missing = append(missing, a)
 		}
 	}
@@ -372,24 +395,24 @@ var placeholder = regexp.MustCompile(`\{(?:(` + name + `)\.)?(` + name + `)(?::(
 
 // placeheld returns the row of the placeholder sub matched, false when it
 // does not exist.
-func (m *Keymap) placeheld(sub []string) (Row, bool) {
+func (m *Keymap) placeheld(sub []string) (ActionContext, bool) {
 	n, _ := strconv.Atoi(sub[3])
-	if rows := m.RowsAt(sub[1], sub[2]); n < len(rows) {
+	if rows := m.ActionsAt(sub[1], sub[2]); n < len(rows) {
 		return rows[n], true
 	}
-	return Row{}, false
+	return ActionContext{}, false
 }
 
 // Text returns s with each placeholder replaced by the keys of its row, ""
 // for a row that does not exist.
 func (m *Keymap) Text(s string) string {
-	return m.Replace(s, func(r Row) string { return strings.Join(r.Keys, " ") })
+	return m.Replace(s, func(r ActionContext) string { return strings.Join(r.Keys, " ") })
 }
 
 // Replace returns s with each placeholder replaced by its row as show shows
 // it, "" for a row that does not exist: a help shows the keys otherwise than
 // the file names them.
-func (m *Keymap) Replace(s string, show func(Row) string) string {
+func (m *Keymap) Replace(s string, show func(ActionContext) string) string {
 	return placeholder.ReplaceAllStringFunc(s, func(match string) string {
 		if r, ok := m.placeheld(placeholder.FindStringSubmatch(match)); ok {
 			return show(r)
@@ -427,7 +450,7 @@ func (m *Keymap) Key(page, k string) Hit {
 			}
 			for i, name := range r.Keys {
 				if p, letter := KeyPress(name); p == k {
-					return Hit{r.Action, i, letter}
+					return Hit{r.Name, i, letter}
 				}
 			}
 		}
@@ -466,8 +489,8 @@ func (m *Keymap) Lines() []Line {
 		case h.Note != "":
 			l.Text = m.Text(h.Note)
 		default:
-			var r Row
-			if rows := m.RowsAt(h.Table, h.Action); len(rows) > 0 {
+			var r ActionContext
+			if rows := m.ActionsAt(h.Table, h.Action); len(rows) > 0 {
 				r = rows[0]
 			}
 			l.Keys, l.Text = r.Keys, m.Text(r.Help)
@@ -483,37 +506,71 @@ type userRow struct {
 	Keys   []string
 }
 
+// isRows reports whether typeName, a TOML type as MetaData.Type names it, is a
+// list of rows: name = [...] or [[name]].
+func isRows(typeName string) bool {
+	return typeName == "Array" || typeName == "ArrayHash"
+}
+
+// notRows is the problem of a table of a user's file whose value is no list of rows.
+func notRows(table string) string {
+	return "table " + table + " is not an array of action/keys pairs"
+}
+
 // WithUser returns m with the keys of text, a user's file, and what is wrong
 // with it. The rows of an action in a table replace all its rows there,
 // keeping their words but not their display, which shows the keys replaced;
 // a file with a problem changes nothing, so that a mistake cannot take away
 // the keys to quit or get help, also not a row without keys.
 func (m *Keymap) WithUser(text string) (*Keymap, []string) {
-	var u map[string][]userRow
-	md, err := toml.Decode(text, &u)
+	var raw map[string]toml.Primitive
+	md, err := toml.Decode(text, &raw)
 	if err != nil {
 		return m, []string{err.Error()}
 	}
-	for _, rows := range u {
-		for i := range rows {
-			rows[i].Keys = keyNames(rows[i].Keys)
-		}
-	}
 	var problems []string
-	for _, k := range md.Undecoded() {
-		problems = append(problems, "unknown "+k.String())
-	}
-	for _, name := range slices.Sorted(maps.Keys(u)) {
-		if !slices.Contains(m.spec.Tables, name) {
-			problems = append(problems, "unknown "+name)
+	u := map[string][]userRow{}
+	for _, name := range slices.Sorted(maps.Keys(raw)) {
+		switch {
+		case !slices.Contains(m.spec.Tables, name):
+			problems = append(problems, "unknown table "+name)
+		case !isRows(md.Type(name)):
+			problems = append(problems, notRows(name))
+		default:
+			var rows []userRow
+			if err := md.PrimitiveDecode(raw[name], &rows); err != nil {
+				return m, []string{err.Error()}
+			}
+			for i := range rows {
+				rows[i].Keys = keyNames(rows[i].Keys)
+			}
+			u[name] = rows
 		}
 	}
+	for _, k := range md.Undecoded() {
+		// the fields of a table that is not read are no news after its own problem
+		if _, read := u[k[0]]; read {
+			problems = append(problems, "unknown "+k.String())
+		}
+	}
+	merged, more := m.withRows(u)
+	if problems = append(problems, more...); len(problems) > 0 {
+		return m, problems
+	}
+	return merged, nil
+}
+
+// withRows returns m with the rows of u, a user's rows by table, and what is
+// wrong with them; the keymap it returns is only good when there is no problem.
+// It holds what WithUser and SaveUser's fresh start have in common.
+func (m *Keymap) withRows(u map[string][]userRow) (*Keymap, []string) {
+	var problems []string
 	merged := &Keymap{spec: m.spec, tables: maps.Clone(m.tables), help: m.help}
 	for _, t := range m.spec.Tables {
 		rows := m.tables[t]
 		for _, r := range u[t] {
 			switch {
-			case !slices.ContainsFunc(rows, func(b Row) bool { return b.Action == r.Action }):
+			case !slices.ContainsFunc(rows, func(b ActionContext) bool { return b.Name == r.Action }):
 				problems = append(problems, "no action "+r.Action+" in "+t)
 			case len(r.Keys) == 0:
 				problems = append(problems, r.Action+" in "+t+" has no keys")
@@ -527,40 +584,36 @@ func (m *Keymap) WithUser(text string) (*Keymap, []string) {
 			merged.tables[t] = replaceKeys(rows, u[t])
 		}
 	}
-	problems = append(problems, merged.Conflicts()...)
-	if len(problems) > 0 {
-		return m, problems
-	}
-	return merged, nil
+	return merged, append(problems, merged.Conflicts()...)
 }
 
 // replaceKeys returns rows with the rows of each action of user in place of
 // its rows: the first where the first was, with the words of the row it
 // replaces, without its display; rows of user beyond them have none.
-func replaceKeys(rows []Row, user []userRow) []Row {
-	var out []Row
+func replaceKeys(rows []ActionContext, user []userRow) []ActionContext {
+	var out []ActionContext
 	done := map[string]bool{}
 	for _, r := range rows {
-		if !slices.ContainsFunc(user, func(u userRow) bool { return u.Action == r.Action }) {
+		if !slices.ContainsFunc(user, func(u userRow) bool { return u.Action == r.Name }) {
 			out = append(out, r)
 			continue
 		}
-		if done[r.Action] {
+		if done[r.Name] {
 			continue
 		}
-		done[r.Action] = true
-		var old []Row
+		done[r.Name] = true
+		var old []ActionContext
 		for _, o := range rows {
-			if o.Action == r.Action {
+			if o.Name == r.Name {
 				old = append(old, o)
 			}
 		}
 		i := 0
 		for _, u := range user {
-			if u.Action != r.Action {
+			if u.Action != r.Name {
 				continue
 			}
-			row := Row{Action: u.Action}
+			row := ActionContext{Name: u.Action}
 			if i < len(old) {
 				row = old[i]
 			}
@@ -588,7 +641,8 @@ func (m *Keymap) Load(path string) (*Keymap, []string) {
 // Conflicts returns the keys with two actions in one table, and the keys that
 // rows of two tables of a page bind to different actions, so that the first
 // table's action hides the other's on that page. Two actions of different sets
-// of Spec.MayShareKey may share a key.
+// of Spec.MayShareKey, or a pair of Spec.MayShareKeyPairs for the page or table,
+// may share a key.
 func (m *Keymap) Conflicts() []string {
 	var problems []string
 	for _, t := range m.spec.Tables {
@@ -596,10 +650,10 @@ func (m *Keymap) Conflicts() []string {
 		for _, r := range m.tables[t] {
 			for _, k := range r.Keys {
 				k, _ = KeyPress(k) // m<letter> and m are one key press
-				if a, ok := actions[k]; ok && a != r.Action && !m.mayShareKey(a, r.Action) {
-					problems = append(problems, "key "+k+" has two actions in "+t+": "+a+", "+r.Action)
+				if a, ok := actions[k]; ok && a != r.Name && !m.mayShareKey(t, a, r.Name) {
+					problems = append(problems, "key "+k+" has two actions in "+t+": "+a+", "+r.Name)
 				}
-				actions[k] = r.Action
+				actions[k] = r.Name
 			}
 		}
 	}
@@ -627,24 +681,30 @@ func (m *Keymap) pageConflicts(page string) []string {
 			for _, k := range r.Keys {
 				k, _ = KeyPress(k)
 				for _, h := range held[k] {
-					if h.table == t || h.action == r.Action || m.mayShareKey(h.action, r.Action) {
+					if h.table == t || h.action == r.Name || m.mayShareKey(page, h.action, r.Name) {
 						continue
 					}
-					p := "key " + k + " has two actions on page " + page + ": " + h.action + " (" + h.table + "), " + r.Action + " (" + t + ")"
+					p := "key " + k + " has two actions on page " + page + ": " + h.action + " (" + h.table + "), " + r.Name + " (" + t + ")"
 					if !slices.Contains(problems, p) {
 						problems = append(problems, p)
 					}
 				}
-				held[k] = append(held[k], holder{r.Action, t})
+				held[k] = append(held[k], holder{r.Name, t})
 			}
 		}
 	}
 	return problems
 }
 
-// mayShareKey reports whether a and b are in different sets of
-// Spec.MayShareKey.
-func (m *Keymap) mayShareKey(a, b string) bool {
+// mayShareKey reports whether a and b may share a key in scope, a page or a
+// table: they are in different sets of Spec.MayShareKey, or
+// Spec.MayShareKeyPairs names them for scope or for every scope.
+func (m *Keymap) mayShareKey(scope, a, b string) bool {
+	for _, p := range m.spec.MayShareKeyPairs {
+		if (p.Page == "" || p.Page == scope) && (p.A == a && p.B == b || p.A == b && p.B == a) {
+			return true
+		}
+	}
 	for i, set := range m.spec.MayShareKey {
 		if !slices.Contains(set, a) {
 			continue
@@ -663,7 +723,7 @@ func (m *Keymap) mayShareKey(a, b string) bool {
 func (m *Keymap) tablesOf(action string) []string {
 	var of []string
 	for _, t := range m.spec.Tables {
-		if len(m.RowsIn(t, action)) > 0 {
+		if len(m.ActionsIn(t, action)) > 0 {
 			of = append(of, t)
 		}
 	}
@@ -675,7 +735,8 @@ func (m *Keymap) tablesOf(action string) []string {
 // whose name a placeholder cannot take, a line of the help
 // with an action that has no help, a placeholder without its row, a line of
 // the help or a placeholder without a table for an action in several tables,
-// whose keys a user's file may make differ. An application checks its own
+// whose keys a user's file may make differ, a pair of Spec.MayShareKeyPairs
+// that names an action no table has or a page that is none. An application checks its own
 // file with it in a test, and adds its own checks.
 func (m *Keymap) Problems() []string {
 	problems := m.Conflicts()
@@ -690,10 +751,10 @@ func (m *Keymap) Problems() []string {
 			problems = append(problems, "table "+t+": a name is a-z, 0-9 and _")
 		}
 		for _, r := range m.tables[t] {
-			if !named[r.Action] && !isName.MatchString(r.Action) {
-				problems = append(problems, "action "+r.Action+": a name is a-z, 0-9 and _")
+			if !named[r.Name] && !isName.MatchString(r.Name) {
+				problems = append(problems, "action "+r.Name+": a name is a-z, 0-9 and _")
 			}
-			named[r.Action] = true
+			named[r.Name] = true
 		}
 	}
 	for _, h := range m.help {
@@ -703,12 +764,22 @@ func (m *Keymap) Problems() []string {
 		if of := m.tablesOf(h.Action); h.Table == "" && len(of) > 1 {
 			problems = append(problems, "the help's action "+h.Action+" is in several tables: "+strings.Join(of, ", "))
 		}
-		if rows := m.RowsAt(h.Table, h.Action); len(rows) == 0 || rows[0].Help == "" {
+		if rows := m.ActionsAt(h.Table, h.Action); len(rows) == 0 || rows[0].Help == "" {
 			name := h.Action
 			if h.Table != "" {
 				name = h.Table + "." + name
 			}
 			problems = append(problems, "the help's action "+name+" has no help")
+		}
+	}
+	for _, p := range m.spec.MayShareKeyPairs {
+		for _, a := range []string{p.A, p.B} {
+			if len(m.tablesOf(a)) == 0 {
+				problems = append(problems, "MayShareKeyPairs names the action "+a+", which no table has")
+			}
+		}
+		if _, page := m.spec.Pages[p.Page]; p.Page != "" && !page && !slices.Contains(m.spec.Tables, p.Page) {
+			problems = append(problems, "MayShareKeyPairs names the page "+p.Page+", which is no page or table")
 		}
 	}
 	var words []string

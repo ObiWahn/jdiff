@@ -304,6 +304,56 @@ func TestBox(t *testing.T) {
 	}
 }
 
+// Applies leaves a hint out of the border while it says no, and brings it back
+// when it says yes, on the box held: nothing is built again. Layout and Render
+// count only the shown hints, so the box is narrower without it. The key still
+// works on its page: the box hides a hint, not a key.
+func TestBoxAppliesHidesTheHint(t *testing.T) {
+	km := boxKeys(t)
+	has := false
+	b := newBox("T", km, "p", []string{"select", "scope", "quit"}, []string{"move"}).
+		SetState("scope", ActionState{Applies: func() bool { return has }})
+	view := func() string { return ansi.Strip(b.View("abc", geom.Size{W: 80})) }
+	without, with := "╭─ T ─ spc select · q quit ─╮", "╭─ T ─ spc select · s all · q quit ─╮"
+	if got := strings.Split(view(), "\n")[0]; got != without {
+		t.Errorf("no history: top %q, want %q", got, without)
+	}
+	narrow := b.Layout(geom.Size{W: 3, H: 1}, geom.Size{}).Outer.W
+	has = true
+	if got := strings.Split(view(), "\n")[0]; got != with {
+		t.Errorf("history: top %q, want %q", got, with)
+	}
+	if wide := b.Layout(geom.Size{W: 3, H: 1}, geom.Size{}).Outer.W; wide <= narrow {
+		t.Errorf("the box is %d wide with the hint and %d without: it must count only the shown", wide, narrow)
+	}
+	has = false
+	if got := km.View("p").Key("s"); got.Action != "scope" {
+		t.Errorf("the key of a hidden hint: %+v, want scope", got)
+	}
+}
+
+// Only the actions named in States change: the others keep the word their row
+// gives (its first label), and Label and Applies work apart.
+func TestBoxStatesTouchOnlyTheirAction(t *testing.T) {
+	km := boxKeys(t)
+	plain := newBox("T", km, "p", []string{"select", "scope", "quit"}, []string{"move"})
+	b := plain.SetState("scope", ActionState{Label: func() int { return 1 }})
+	top := func(b Box) string { return strings.Split(ansi.Strip(b.View("abc", geom.Size{W: 80})), "\n")[0] }
+	if got := top(b); got != "╭─ T ─ spc select · s file · q quit ─╮" {
+		t.Errorf("scope in state 1: %q", got)
+	}
+	both := b.SetState("select", ActionState{Applies: func() bool { return false }})
+	if got := top(both); got != "╭─ T ─ s file · q quit ─╮" {
+		t.Errorf("select hidden, scope in state 1: %q", got)
+	}
+	if got := top(plain); got != "╭─ T ─ spc select · s all · q quit ─╮" {
+		t.Errorf("SetState changed the box it was called on: %q", got)
+	}
+	if got := top(b.SetState("scope", ActionState{})); got != top(plain) {
+		t.Errorf("the zero ActionState is the row as it is: %q", got)
+	}
+}
+
 // NewBox takes everything from the Config, copying its slices; each Set
 // returns an updated copy and leaves the box it was called on alone; a box
 // without actions, or without the keys of its actions, is a mistake.
@@ -313,21 +363,21 @@ func TestBoxConfigAndSetters(t *testing.T) {
 	base := NewBox(Config{
 		Title: "T", Keys: km.View("p"),
 		TopActions: top, BottomActions: []string{"move"}, BlankTop: 1, BlankBottom: 2, TwoWay: []string{"move"},
-		FirstKey: true, BottomMsgRoom: 9, State: func(string) int { return 1 },
+		FirstKey: true, BottomMsgRoom: 9, States: map[string]ActionState{"select": {Label: func() int { return 1 }}},
 	})
 	top[0] = "quit"
 	if base.TopActions[0] != "select" {
 		t.Errorf("NewBox keeps the caller's slice: %v", base.TopActions)
 	}
 	if base.Title != "T" || base.BlankTop != 1 || base.BlankBottom != 2 || base.BottomMsgRoom != 9 || !base.FirstKey ||
-		base.State == nil || base.BottomActions[0] != "move" || base.TwoWay[0] != "move" {
+		base.States["select"].Label == nil || base.BottomActions[0] != "move" || base.TwoWay[0] != "move" {
 		t.Errorf("config not taken: %+v", base)
 	}
-	b := base.SetTitle("Title").SetNote("3/10").SetStyles(Styles{}).SetState(nil)
-	if b.Title != "Title" || b.Note != "3/10" || b.State != nil {
+	b := base.SetTitle("Title").SetNote("3/10").SetStyles(Styles{}).SetState("select", ActionState{})
+	if b.Title != "Title" || b.Note != "3/10" || b.States["select"].Label != nil {
 		t.Errorf("setters did not set: %+v", b)
 	}
-	if base.Title != "T" || base.Note != "" || base.State == nil {
+	if base.Title != "T" || base.Note != "" || base.States["select"].Label == nil {
 		t.Errorf("a setter changed the box it was called on: %+v", base)
 	}
 
@@ -347,6 +397,14 @@ func TestBoxConfigAndSetters(t *testing.T) {
 	}
 	if msg := panics(func() { NewBox(Config{Title: "T", TopActions: []string{"select"}}) }); !strings.Contains(msg, "Keys is not set") || !strings.Contains(msg, "select") {
 		t.Errorf("a box without a page: panic %q", msg)
+	}
+	if msg := panics(func() {
+		NewBox(Config{Title: "T", Keys: km.View("p"), TopActions: []string{"select"}, States: map[string]ActionState{"quit": {}}})
+	}); !strings.Contains(msg, "States names quit") {
+		t.Errorf("States naming an action the box does not show: panic %q", msg)
+	}
+	if msg := panics(func() { base.SetState("quit", ActionState{}) }); !strings.Contains(msg, "SetState names quit") {
+		t.Errorf("SetState naming an action the box does not show: panic %q", msg)
 	}
 	if msg := panics(func() { NewBox(Config{Title: "T", Keys: km.View("p"), TopActions: []string{"select", "nope"}}) }); !strings.Contains(msg, "page p") || !strings.Contains(msg, "nope") || strings.Contains(msg, "select") {
 		t.Errorf("a box naming an action the page lacks: panic %q", msg)
@@ -380,12 +438,7 @@ func TestBoxHiddenAction(t *testing.T) {
 // key.
 func TestBoxStateMsgKeys(t *testing.T) {
 	km := boxKeys(t)
-	b := newBox("T", km, "p", []string{"scope"}, []string{"move"}).SetNote("3/10").SetState(func(action string) int {
-		if action == "scope" {
-			return 1
-		}
-		return 0
-	})
+	b := newBox("T", km, "p", []string{"scope"}, []string{"move"}).SetNote("3/10").SetState("scope", ActionState{Label: func() int { return 1 }})
 	top := func(b Box) string {
 		return strings.Split(ansi.Strip(b.Render("abc", Layout{Outer: geom.Size{W: 40, H: 3}})), "\n")[0]
 	}
@@ -443,7 +496,7 @@ func TestBoxTwoWay(t *testing.T) {
 }
 
 // FirstKey shows an action by its row's display or its first key, as
-// teakeys.Display spells it; a two-way action stays one pair; a user's keys
+// teakeys spells it; a two-way action stays one pair; a user's keys
 // show their own first key.
 func TestBoxFirstKey(t *testing.T) {
 	km, err := keymap.Parse(`
@@ -474,6 +527,32 @@ p = [
 	}
 	if got := top(b.SetKeys(user.View("p"))); !strings.Contains(got, " x open ") {
 		t.Errorf("a user's keys: %q, want x open", got)
+	}
+}
+
+// A hidden row stays out of the border with FirstKey too, with or without a
+// display: its keys work, no hint shows them.
+func TestBoxFirstKeyHidden(t *testing.T) {
+	km, err := keymap.Parse(`p = [
+    { action = "open", keys = ["enter", "o"], label = ["open"] },
+    { action = "close", keys = ["esc", "q"], label = ["close"], hidden = true },
+    { action = "back", keys = ["left", "h"], display = "←", label = ["back"], hidden = true },
+]`, keymap.Spec{Tables: []string{"p"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := newBox("T", km, "p", []string{"open", "close", "back"}, nil)
+	for _, first := range []bool{false, true} {
+		b.FirstKey = first
+		top := strings.Split(ansi.Strip(b.Render("abc", Layout{Outer: geom.Size{W: 40, H: 3}})), "\n")[0]
+		for _, hidden := range []string{"esc", "close", "←", "back"} {
+			if strings.Contains(top, hidden) {
+				t.Errorf("FirstKey %v: %q shows the hidden row %q", first, top, hidden)
+			}
+		}
+		if !strings.Contains(top, " open ") {
+			t.Errorf("FirstKey %v: %q lacks open", first, top)
+		}
 	}
 }
 

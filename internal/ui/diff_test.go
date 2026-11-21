@@ -1445,3 +1445,35 @@ func TestPasteAndHeading(t *testing.T) {
 		t.Errorf("heading:\n%q", ansi.Strip(view))
 	}
 }
+
+// The app holds the box of the line of git diff: a change of keys reaches its
+// border with keysChangedMsg, not before.
+func TestGitDiffLineHoldsItsBox(t *testing.T) {
+	s, _ := newTestApp(newTestDiff())
+	pressRoot(s, "d")
+	border := func() string {
+		t.Helper()
+		for _, row := range strings.Split(ansi.Strip(s.frame()), "\n") {
+			if strings.Contains(row, "╭─ git diff") {
+				return row
+			}
+		}
+		t.Fatalf("no popup:\n%s", ansi.Strip(s.frame()))
+		return ""
+	}
+	if b := border(); !strings.Contains(b, "↵ show") {
+		t.Fatalf("the border: %q", b)
+	}
+	km, problems := keys.Builtin().WithUser("git_diff_line = [\n    { action = \"done\", keys = [\"x\"] },\n]\n")
+	if len(problems) != 0 {
+		t.Fatal(problems)
+	}
+	s.cfg.Keys = &keys.Map{Keymap: km}
+	if b := border(); !strings.Contains(b, "↵ show") {
+		t.Errorf("before the message the box keeps its keys: %q", b)
+	}
+	s.Update(keysChangedMsg{})
+	if b := border(); !strings.Contains(b, "x show") || strings.Contains(b, "↵ show") {
+		t.Errorf("after the message the border shows the new keys: %q", b)
+	}
+}

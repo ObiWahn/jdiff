@@ -9,32 +9,27 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"jdiff/internal/config"
-	"jdiff/internal/geom"
 	"jdiff/internal/keys"
 	"jdiff/internal/teakeys"
 )
 
 // binding is a key and what it does; a binding without key is a heading. Its
 // keys are Bubble Tea's names apart by spaces, as the settings are ordered by
-// them; shown is how the help shows them (teakeys.Shown).
+// them; shown is how the help shows them (teakeys.Lines).
 type binding struct{ key, what, shown string }
 
 // helpBindings returns the lines of the help popup of km, in the order of its
 // help; helpLines puts the settings in their order.
 func helpBindings(km *keys.Map) []binding {
 	var bs []binding
-	for _, l := range km.Lines() {
+	for _, l := range teakeys.Lines(km.Keymap) {
 		switch {
 		case l.Heading != "":
-			bs = append(bs, binding{what: l.Heading})
+			bs = append(bs, binding{what: l.ShownText})
 		case l.Note != "":
-			bs = append(bs, binding{what: "  " + km.Text(l.Note)})
+			bs = append(bs, binding{what: "  " + l.ShownText})
 		default:
-			var help string
-			if rows := km.RowsAt(l.Table, l.Action); len(rows) > 0 {
-				help = rows[0].Help
-			}
-			bs = append(bs, binding{strings.Join(l.Keys, " "), km.Text(help), teakeys.Shown(km.Keymap, l.Table, l.Action)})
+			bs = append(bs, binding{strings.Join(l.Keys, " "), l.ShownText, l.ShownKeys})
 		}
 	}
 	return bs
@@ -54,10 +49,8 @@ type Help struct {
 
 // WithHelp returns m with the help popup.
 func WithHelp(cfg *config.Config, m tea.Model) *Help {
-	// The cursor shows: a list scrolls only when its cursor reaches an edge, so a
-	// hidden one makes the first keys do nothing. It hides again when the list
-	// can hide it and still scroll (the closed task scrolllist-hidden-cursor in the notes).
-	return &Help{Model: m, cfg: cfg, lines: helpLines(cfg.Keys), lp: newListPopup(cfg, keys.HelpPopup, "keys")}
+	// The help is a text to read: no cursor, and the first key already scrolls.
+	return &Help{Model: m, cfg: cfg, lines: helpLines(cfg.Keys), lp: newListPopup(cfg, keys.HelpPopup, "keys", "", hideCursor)}
 }
 
 func (h *Help) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -72,7 +65,7 @@ func (h *Help) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case tea.KeyPressMsg:
 		if h.open {
-			h.lp.list, _ = h.lp.list.Update(msg) // scrolls
+			h.lp.lb, _ = h.lp.lb.Update(msg) // scrolls
 		}
 		if cmd, ok := popupKeys(h.cfg.Keys, msg, h.open, "help", h.key); ok {
 			return h, cmd
@@ -97,7 +90,7 @@ func popupKeys(km *keys.Map, msg tea.KeyPressMsg, open bool, opener string, key 
 func (h *Help) key(k string) tea.Cmd {
 	if !h.open {
 		h.open, h.lines = true, helpLines(h.cfg.Keys)
-		h.lp.list = h.lp.list.Reset()
+		h.lp.lb = h.lp.lb.Reset()
 		h.wrap()
 		return nil
 	}
@@ -125,12 +118,6 @@ func popupNav(km *keys.Map, k, page string, open *bool, move func(delta int)) (t
 	return nil, true
 }
 
-// room is the most the popup may take.
-func (h *Help) room() geom.Size { return popupRoom(h.width, h.height) }
-
-// visible is how many rows the popup shows.
-func (h *Help) visible() int { return fitRows(len(h.rows), h.room()) }
-
 // scroll does nothing: the list scrolls itself, on the keys of its page.
 func (h *Help) scroll(int) {}
 
@@ -143,7 +130,7 @@ func (h *Help) wrap() {
 	for _, b := range h.lines {
 		keyW = max(keyW, ansi.StringWidth(b.shown))
 	}
-	inner := h.lp.box.InnerWidth(h.width) - listIndent // the rows wrap inside the frame, after the indent of the list
+	inner := h.lp.lb.RowWidth(h.width) // the rows wrap inside the frame, after the indent of the list
 	h.rows = nil
 	for _, b := range h.lines {
 		switch {
@@ -185,5 +172,5 @@ func (h *Help) frame() string {
 		return base
 	}
 	t := h.cfg.Theme
-	return h.lp.draw(t, base, "", "")
+	return h.lp.draw(t, base, "")
 }

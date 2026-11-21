@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -9,6 +10,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 
+	"jdiff/internal/keymap"
 	"jdiff/internal/keys"
 	"jdiff/internal/settings"
 	"jdiff/internal/theme"
@@ -79,8 +81,8 @@ func TestUserKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Keys.Row("settings").Keys[0] != "O" || c.Warning() != "" {
-		t.Errorf("keys %q, warning %q", c.Keys.Row("settings").Keys, c.Warning())
+	if c.Keys.Action("settings").Keys[0] != "O" || c.Warning() != "" {
+		t.Errorf("keys %q, warning %q", c.Keys.Action("settings").Keys, c.Warning())
 	}
 	c, err = Load(writeFiles(t, map[string]string{"keybindings.toml": `everywhere = [{ action = "x0", keys = ["x"] }]`}), nil, "", "")
 	if err != nil {
@@ -90,7 +92,7 @@ func TestUserKeys(t *testing.T) {
 		t.Errorf("warning %q", w)
 	}
 	if c.Keys != keys.Builtin() {
-		t.Errorf("the keys are not the built-in ones: %q", c.Keys.Row("settings").Keys)
+		t.Errorf("the keys are not the built-in ones: %q", c.Keys.Action("settings").Keys)
 	}
 }
 
@@ -730,6 +732,29 @@ func TestSetKeys(t *testing.T) {
 	}
 	if err := Default().SetKeys("diff_view", "pane", [][]string{{"x"}}); err == nil {
 		t.Error("no configuration directory: no error")
+	}
+}
+
+// A keybindings.toml with a problem is replaced by a save, its old text kept
+// in a backup: that save worked, so the keys apply and the error is a
+// *keymap.ReplacedError, which the keys dialog shows as a note.
+func TestSetKeysReplacesAFileWithAProblem(t *testing.T) {
+	const broken = "everywhere = [\n"
+	dir := writeFiles(t, map[string]string{keys.FileName: broken})
+	c, err := Load(dir, nil, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = c.SetKeys("diff_view", "pane", [][]string{{"x"}})
+	var replaced *keymap.ReplacedError
+	if !errors.As(err, &replaced) {
+		t.Fatalf("SetKeys: %v, want a *keymap.ReplacedError", err)
+	}
+	if c.Keys.Key(keys.DiffView, "x").Action != "pane" {
+		t.Errorf("the keys of the new file do not apply: x %+v", c.Keys.Key(keys.DiffView, "x"))
+	}
+	if old, err := os.ReadFile(replaced.Backup); err != nil || string(old) != broken {
+		t.Errorf("the backup %s: %q, %v; want the old text", replaced.Backup, old, err)
 	}
 }
 

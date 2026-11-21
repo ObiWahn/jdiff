@@ -12,6 +12,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"jdiff/internal/config"
+	"jdiff/internal/geom"
+	"jdiff/internal/popup"
 	"jdiff/internal/source"
 )
 
@@ -225,6 +227,12 @@ func TestMarksPopupExpandsTabs(t *testing.T) {
 	if !strings.Contains(ansi.Strip(view), "a   b☠c") {
 		t.Errorf("mark text not shown with its tab expanded:\n%s", ansi.Strip(view))
 	}
+}
+
+// fitRows is how many of n lines a popup shows in room: all when they fit,
+// else what the room leaves inside the borders; the oracle of the lists' tests.
+func fitRows(n int, room geom.Size) int {
+	return min(n, (popup.Frame{}).InnerHeight(room.H))
 }
 
 // popupRows returns the rows inside the popup's border in view, without

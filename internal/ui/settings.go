@@ -2,6 +2,7 @@ package ui
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -83,7 +84,7 @@ func helpLines(km *keys.Map) []binding {
 func settingWords(km *keys.Map, options []settingOption) []settingOption {
 	options = slices.Clone(options)
 	for i := range options {
-		r := km.Row(options[i].action)
+		r := km.Action(options[i].action)
 		if len(r.Keys) > 0 {
 			options[i].key = r.Keys[0]
 		}
@@ -159,7 +160,7 @@ func keyOrderProblems(text string) []string {
 		}
 	}
 	for _, o := range options {
-		if p.Row(o.action).Setting == "" {
+		if p.Action(o.action).Setting == "" {
 			problems = append(problems, "setting "+o.action+" has no words")
 		}
 	}
@@ -202,29 +203,29 @@ type hidePopup struct {
 type keyLine struct {
 	page    string
 	index   int
-	row     keymap.Row
+	row     keymap.ActionContext
 	changed bool
 }
 
 // keyLines returns the lines of the keymap popup of km: the rows with keys.
 func keyLines(km *keys.Map) []keyLine {
-	byAction := func(rows []keymap.Row) map[string][][]string {
+	byAction := func(rows []keymap.ActionContext) map[string][][]string {
 		m := map[string][][]string{}
 		for _, r := range rows {
-			m[r.Action] = append(m[r.Action], r.Keys)
+			m[r.Name] = append(m[r.Name], r.Keys)
 		}
 		return m
 	}
 	var lines []keyLine
 	for _, page := range km.Tables() {
-		rows := km.Rows(page)
-		mine, builtin := byAction(rows), byAction(keys.Builtin().Rows(page))
+		rows := km.Actions(page)
+		mine, builtin := byAction(rows), byAction(keys.Builtin().Actions(page))
 		index := map[string]int{}
 		for _, r := range rows {
-			i := index[r.Action]
-			index[r.Action]++
+			i := index[r.Name]
+			index[r.Name]++
 			if len(r.Keys) > 0 {
-				changed := !slices.EqualFunc(mine[r.Action], builtin[r.Action], slices.Equal)
+				changed := !slices.EqualFunc(mine[r.Name], builtin[r.Name], slices.Equal)
 				lines = append(lines, keyLine{page, i, r, changed})
 			}
 		}
@@ -233,10 +234,10 @@ func keyLines(km *keys.Map) []keyLine {
 }
 
 // rowsOf returns the rows of action among rows.
-func rowsOf(rows []keymap.Row, action string) []keymap.Row {
-	var of []keymap.Row
+func rowsOf(rows []keymap.ActionContext, action string) []keymap.ActionContext {
+	var of []keymap.ActionContext
 	for _, r := range rows {
-		if r.Action == action {
+		if r.Name == action {
 			of = append(of, r)
 		}
 	}
@@ -245,8 +246,9 @@ func rowsOf(rows []keymap.Row, action string) []keymap.Row {
 
 // WithSettings returns m with the settings popup.
 func WithSettings(cfg *config.Config, m tea.Model) *SettingsPopup {
-	return &SettingsPopup{Model: m, cfg: cfg, options: settingOptions(cfg.Keys), inputBox: keyBox(cfg.Keys, keys.InputLine, ""),
-		listPopup: newListPopup(cfg, keys.SettingsPopup, "settings"), hide: hidePopup{listPopup: newListPopup(cfg, keys.IgnoredHide, "ignored_hide")}}
+	return &SettingsPopup{Model: m, cfg: cfg, options: settingOptions(cfg.Keys), inputBox: inputKeyBox(cfg.Keys, keys.InputLine, ""),
+		listPopup: newListPopup(cfg, keys.SettingsPopup, "settings", ""),
+		hide:      hidePopup{listPopup: newListPopup(cfg, keys.IgnoredHide, "ignored_hide", "none: ignored files all show; a adds a pattern")}}
 }
 
 func (p *SettingsPopup) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -265,7 +267,7 @@ func (p *SettingsPopup) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case askSettingsMsg:
 		p.open, p.msg = true, ""
-		p.list = p.list.Reset()
+		p.lb = p.lb.Reset()
 		return p, nil
 	case toggleSettingMsg:
 		i := slices.IndexFunc(p.options, func(o settingOption) bool { return o.action == msg.action })
@@ -278,13 +280,13 @@ func (p *SettingsPopup) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return p, p.editNumber(msg)
 		case p.hide.open:
 			p.syncHide()
-			p.hide.list, _ = p.hide.list.Update(msg) // moves the cursor
+			p.hide.lb, _ = p.hide.lb.Update(msg) // moves the cursor
 			return p, p.hideKey(msg.String())
 		case p.keymapOpen:
 			return p, p.dialogKey(msg)
 		case p.open:
 			p.sync()
-			p.list, _ = p.list.Update(msg) // moves the cursor
+			p.lb, _ = p.lb.Update(msg) // moves the cursor
 			return p, p.key(msg.String())
 		}
 	case tea.PasteMsg:
@@ -328,7 +330,7 @@ func (p *SettingsPopup) flip(o settingOption) tea.Cmd {
 	}
 	if o.patterns {
 		p.hide.open, p.hide.msg = true, ""
-		p.hide.list = p.hide.list.Reset()
+		p.hide.lb = p.hide.lb.Reset()
 		return nil
 	}
 	if o.keymap {
@@ -441,7 +443,7 @@ func (p *SettingsPopup) editPattern(k tea.KeyPressMsg) tea.Cmd {
 		}
 		p.input = nil
 		cmd := p.setHide(list)
-		p.hide.list = p.hide.list.MoveTo(p.hide.edit)
+		p.hide.lb = p.hide.lb.MoveTo(p.hide.edit)
 		return cmd
 	default:
 		p.inputErr = ""
@@ -468,12 +470,12 @@ func (p *SettingsPopup) setHide(list []string) tea.Cmd {
 // there, and only there.
 func optionKey(km *keys.Map, o settingOption) string {
 	if o.keymap {
-		if rows := km.RowsIn(keys.SettingsPopup, "keys"); len(rows) > 0 && len(rows[0].Keys) > 0 {
-			return teakeys.Display(rows[0].Keys[0])
+		if rows := km.ActionsIn(keys.SettingsPopup, "keys"); len(rows) > 0 && len(rows[0].Keys) > 0 {
+			return teakeys.ShownFirstOfAction(rows[0], false)
 		}
 		return ""
 	}
-	return teakeys.Display(o.key)
+	return teakeys.ShownOfAction(keymap.ActionContext{Keys: []string{o.key}}, false)
 }
 
 func btoi(b bool) int {
@@ -521,11 +523,14 @@ func (p *SettingsPopup) frame() string {
 	}
 	t := p.cfg.Theme
 	p.sync()
-	view := p.draw(t, base, p.msg, "")
+	// A list under another layer has not the keyboard: its cursor is faint.
+	p.lb = p.lb.SetInactive(p.hide.open || p.keymapOpen || p.input != nil)
+	p.hide.lb = p.hide.lb.SetInactive(p.input != nil)
+	view := p.draw(t, base, p.msg)
 	name := strings.ReplaceAll(p.options[p.at()].action, "_", " ")
 	if p.hide.open {
 		p.syncHide()
-		view, name = p.hide.draw(t, view, p.hide.msg, "none: ignored files all show; a adds a pattern"), "ignored_hide pattern"
+		view, name = p.hide.draw(t, view, p.hide.msg), "ignored_hide pattern"
 	}
 	if p.keymapOpen {
 		view = overlay.Center(view, p.dialog.View(), geom.Size{W: p.width, H: strings.Count(view, "\n") + 1})
@@ -540,10 +545,11 @@ func (p *SettingsPopup) frame() string {
 // resets through the configuration, which writes the user's file.
 func (p *SettingsPopup) newDialog() keyedit.Model {
 	applied := func(err error) (*keymap.Keymap, error) {
-		if err != nil {
+		var replaced *keymap.ReplacedError
+		if err != nil && !errors.As(err, &replaced) {
 			return nil, err
 		}
-		return p.cfg.Keys.Keymap, nil
+		return p.cfg.Keys.Keymap, err // a replaced file is a save that worked: the keys apply, the note says where the old file is
 	}
 	return keyedit.New(keyedit.Config{
 		Common:  bubble.Common{Title: "keybindings", Keys: p.cfg.Keys.View(keys.KeysPopup)},

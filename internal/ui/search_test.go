@@ -13,6 +13,7 @@ import (
 
 	"jdiff/internal/config"
 	"jdiff/internal/diff"
+	"jdiff/internal/keys"
 	"jdiff/internal/source"
 )
 
@@ -502,5 +503,46 @@ func TestFoldCase(t *testing.T) {
 	}
 	if n := foldPrefix("ab", "abc"); n != -1 {
 		t.Errorf("foldPrefix past the end: %d", n)
+	}
+}
+
+// The search bar holds its box: the hint of history shows only while there is
+// a history, on the same box, and a change of keys reaches the border with
+// keysChangedMsg, not before.
+func TestSearchBarHoldsItsBox(t *testing.T) {
+	s := newSearchBar(newSearchFileDiff())
+	border := func() string {
+		t.Helper()
+		for _, row := range strings.Split(ansi.Strip(s.frame()), "\n") {
+			if strings.Contains(row, "╭─ search") {
+				return row
+			}
+		}
+		t.Fatalf("no bar:\n%s", ansi.Strip(s.frame()))
+		return ""
+	}
+	pressRoot(s, "/")
+	if b := border(); strings.Contains(b, "history") {
+		t.Errorf("no history, and the border offers it: %q", b)
+	}
+	s.cfg.Search.History = []config.Query{{Text: "x1"}}
+	if b := border(); !strings.Contains(b, "history") {
+		t.Errorf("with a history the border does not offer it: %q", b)
+	}
+	s.cfg.Search.History = nil
+	if b := border(); strings.Contains(b, "history") {
+		t.Errorf("the history is gone, and the border offers it: %q", b)
+	}
+	km, problems := keys.Builtin().WithUser("search_line = [\n    { action = \"scope\", keys = [\"x\"] },\n]\n")
+	if len(problems) != 0 {
+		t.Fatal(problems)
+	}
+	s.cfg.Keys = &keys.Map{Keymap: km}
+	if b := border(); !strings.Contains(b, "tab all") || strings.Contains(b, "x all") {
+		t.Errorf("before the message the box keeps its keys: %q", b)
+	}
+	s.Update(keysChangedMsg{})
+	if b := border(); !strings.Contains(b, "x all") || strings.Contains(b, "tab all") {
+		t.Errorf("after the message the border shows the new keys: %q", b)
 	}
 }

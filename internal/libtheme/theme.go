@@ -12,6 +12,10 @@
 // (Styles, SetStyles). The roles (border, title, hint, cursor, marker,
 // selected, message ...) come later, and each bubble derives its styles from
 // them, so adding one changes no signature.
+//
+// How to use it (Common.Theme, SetTheme, what the zero Theme means) is in
+// .claude/usage/theme.md at the root of the repository; the example next to
+// this package runs as a test.
 package theme
 
 // Theme is the look of the bubbles. The zero Theme is the default look.

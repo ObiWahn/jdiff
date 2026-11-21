@@ -13,11 +13,27 @@ import (
 	"github.com/BurntSushi/toml"
 )
 
-// decodeUser returns the rows of text, a user's file, by table.
+// decodeUser returns the rows of text, a user's file, by table. It does not
+// know which tables exist, so that it refuses a name whose value is no list of
+// rows, but not an unknown name with rows.
 func decodeUser(text string) (map[string][]userRow, error) {
-	var u map[string][]userRow
-	_, err := toml.Decode(text, &u)
-	return u, err
+	var raw map[string]toml.Primitive
+	md, err := toml.Decode(text, &raw)
+	if err != nil {
+		return nil, err
+	}
+	u := map[string][]userRow{}
+	for _, name := range slices.Sorted(maps.Keys(raw)) {
+		if !isRows(md.Type(name)) {
+			return nil, errors.New(notRows(name))
+		}
+		var rows []userRow
+		if err := md.PrimitiveDecode(raw[name], &rows); err != nil {
+			return nil, err
+		}
+		u[name] = rows
+	}
+	return u, nil
 }
 
 // SetUserRows returns text, a user's file, with rows, the keys of each row,
@@ -72,27 +88,32 @@ func SetUserRows(text, table, action string, rows [][]string) (string, error) {
 
 // SaveUser makes rows, the keys of each row, the rows of action in table of
 // the user's file at path, nil the built-in ones, and returns m with the keys
-// of the file, as Load: m is the application's own file, read with Parse. A
-// file that would have a problem, as a key with two actions in one table, is
-// not written and m comes back: the error says what is wrong. The rest of the
-// file stays as written, see SetUserRows.
+// of the file, as Load: m is the application's own file, read with Parse. The
+// rest of the file stays as written, see SetUserRows.
+//
+// A change that is wrong itself, as a key that another action of the table has,
+// is not written and m comes back: the error says what is wrong. A file that
+// has a problem of its own, or that the rows cannot be changed in, does not stop
+// a change: SaveUser writes the new keys together with every action of the old
+// file that is good with them, moves the old file to path.bak (path.bak.1 … when
+// that is taken, no backup is overwritten) and returns the keys that apply with
+// a *ReplacedError, which names the backup and what was dropped. Use
+// errors.As and show it as a note: the save worked, a dialog that shows every
+// error as a failure shows a save that worked as one.
 func (m *Keymap) SaveUser(path, table, action string, rows [][]string) (*Keymap, error) {
 	data, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return m, err
 	}
-	text, err := SetUserRows(string(data), table, action, rows)
-	if err != nil {
-		return m, err
+	if text, err := SetUserRows(string(data), table, action, rows); err == nil {
+		if merged, problems := m.WithUser(text); len(problems) == 0 {
+			if err := writeFile(path, []byte(text)); err != nil {
+				return m, err
+			}
+			return merged, nil
+		}
 	}
-	merged, problems := m.WithUser(text)
-	if len(problems) > 0 {
-		return m, errors.New(strings.Join(problems, "; "))
-	}
-	if err := writeFile(path, []byte(text)); err != nil {
-		return m, err
-	}
-	return merged, nil
+	return m.replaceUser(path, string(data), table, action, rows)
 }
 
 // ResetUser moves the user's file at path to path.bak, over an older one, so

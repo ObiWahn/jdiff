@@ -38,7 +38,12 @@ quiet = [
 
 func parse(t *testing.T) *keymap.Keymap {
 	t.Helper()
-	m, err := keymap.Parse(file, keymap.Spec{Tables: []string{"list", "other", "quiet"}})
+	// scroll (quiet) has a pair of keys and is not listed: its keys are
+	// alternatives, not one for each way.
+	m, err := keymap.Parse(file, keymap.Spec{
+		Tables: []string{"list", "other", "quiet"},
+		TwoWay: []string{"move", "move_entry", "extend", "cursor", "tab", "next", "mixed", "reorder"},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,6 +267,32 @@ func TestVisible(t *testing.T) {
 	}
 }
 
+// helpFile has a help of each kind of line: select is in two tables, the line
+// of save has a display, quit is hidden and none has no keys.
+const helpFile = `
+list = [
+    { action = "move", keys = ["down", "up"], help = "move, {select} picks" },
+    { action = "select", keys = ["space", "x"], help = "select, or {save}" },
+    { action = "save", keys = ["ctrl+s"], display = "^s", help = "save it" },
+    { action = "quit", keys = ["q"], help = "quit", hidden = true },
+    { action = "none", help = "has no keys" },
+]
+other = [
+    { action = "select", keys = ["f2"], help = "select there, {list.select} here" },
+]
+help = [
+    { heading = "Keys" },
+    { action = "move" },
+    { note = "{select} picks, {other.select} elsewhere" },
+    { action = "select" },
+    { table = "other", action = "select" },
+    { action = "save" },
+    { heading = "More", sub = true },
+    { action = "quit" },
+    { action = "none" },
+]
+`
+
 func TestShown(t *testing.T) {
 	m := parse(t)
 	for _, c := range []struct{ table, action, want string }{
@@ -272,11 +303,145 @@ func TestShown(t *testing.T) {
 		{"list", "move", "↑↓"},
 		{"list", "move_entry", "ctrl+↑↓"},
 		{"list", "tab", "tab/shift+tab"},
+		{"list", "next", "ctrl+n/ctrl+p"},
+		{"quiet", "scroll", "↓/↑"}, // a pair of keys, but the action is not two-way
 		{"list", "none", ""},
 		{"list", "missing", ""},
 	} {
 		if got := Shown(m, c.table, c.action); got != c.want {
 			t.Errorf("Shown(%s, %s) = %q, want %q", c.table, c.action, got, c.want)
+		}
+	}
+}
+
+// ShownFirst looks the row up as Shown does and asks the keymap whether the
+// action goes two ways.
+func TestShownFirst(t *testing.T) {
+	m := parse(t)
+	for _, c := range []struct{ table, action, want string }{
+		{"list", "select", "spc"},
+		{"other", "select", "F2"},
+		{"", "select", "spc"},
+		{"list", "save", "^s"},
+		{"list", "move", "↑↓"},
+		{"list", "move_entry", "ctrl+↑↓"},
+		{"list", "next", "ctrl+n/ctrl+p"}, // two-way, but no pair of names.toml: both keys
+		{"quiet", "scroll", "↓"},          // not two-way: the first key
+		{"list", "none", ""},
+		{"list", "missing", ""},
+		{"nowhere", "select", ""},
+	} {
+		if got := ShownFirst(m, c.table, c.action); got != c.want {
+			t.Errorf("ShownFirst(%s, %s) = %q, want %q", c.table, c.action, got, c.want)
+		}
+	}
+}
+
+// ShownOfAction shows a row the caller holds: the second row of an action
+// shows its own keys, and keys that are in no row yet go in a row of their own.
+func TestShownOfAction(t *testing.T) {
+	m := parse(t)
+	move := m.ActionsIn("list", "move")
+	for _, c := range []struct {
+		name   string
+		row    keymap.ActionContext
+		twoWay bool
+		want   string
+	}{
+		{"first row, two-way", move[0], true, "↑↓"},
+		{"second row, two-way", move[1], true, "j/k"},
+		{"pair, not two-way", keymap.ActionContext{Keys: []string{"down", "up"}}, false, "↓/↑"},
+		{"pair, two-way", keymap.ActionContext{Keys: []string{"right", "left"}}, true, "←→"},
+		{"pair with modifiers, two-way", keymap.ActionContext{Keys: []string{"ctrl+down", "ctrl+up"}}, true, "ctrl+↑↓"},
+		{"no pair, two-way", keymap.ActionContext{Keys: []string{"ctrl+n", "ctrl+p"}}, true, "ctrl+n/ctrl+p"},
+		{"several keys", keymap.ActionContext{Keys: []string{"enter", "o"}}, false, "↵/o"},
+		{"one key", keymap.ActionContext{Keys: []string{"f8"}}, false, "F8"},
+		{"letter", keymap.ActionContext{Keys: []string{"m<letter>"}}, false, "m<letter>"},
+		{"display wins", keymap.ActionContext{Keys: []string{"ctrl+s"}, Display: "^s"}, false, "^s"},
+		{"display wins, two-way", keymap.ActionContext{Keys: []string{"ctrl+down", "ctrl+up"}, Display: "^↑↓"}, true, "^↑↓"},
+		{"no keys", keymap.ActionContext{}, false, ""},
+		{"hidden is shown", keymap.ActionContext{Keys: []string{"g", "home"}, Hidden: true}, false, "g/home"},
+	} {
+		if got := ShownOfAction(c.row, c.twoWay); got != c.want {
+			t.Errorf("%s: ShownOfAction(%+v, %v) = %q, want %q", c.name, c.row, c.twoWay, got, c.want)
+		}
+	}
+}
+
+// Lines has the line of keymap.Lines, its keys and words as the file names
+// them kept, and adds the keys and the words as Shown and Text show them: a
+// heading and a note have no keys, a hidden row is listed.
+func TestLines(t *testing.T) {
+	km, err := keymap.Parse(helpFile, keymap.Spec{Tables: []string{"list", "other"}, TwoWay: []string{"move"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []struct {
+		keymap.HelpLine
+		keys                       []string
+		text, shownKeys, shownText string
+	}{
+		{keymap.HelpLine{Heading: "Keys"}, nil, "Keys", "", "Keys"},
+		{keymap.HelpLine{Action: "move"}, []string{"down", "up"}, "move, space x picks", "↑↓", "move, spc/x picks"},
+		{keymap.HelpLine{Note: "{select} picks, {other.select} elsewhere"}, nil,
+			"space x picks, f2 elsewhere", "", "spc/x picks, F2 elsewhere"},
+		{keymap.HelpLine{Action: "select"}, []string{"space", "x"}, "select, or ctrl+s", "spc/x", "select, or ^s"},
+		{keymap.HelpLine{Table: "other", Action: "select"}, []string{"f2"},
+			"select there, space x here", "F2", "select there, spc/x here"},
+		{keymap.HelpLine{Action: "save"}, []string{"ctrl+s"}, "save it", "^s", "save it"},
+		{keymap.HelpLine{Heading: "More", Sub: true}, nil, "More", "", "More"},
+		{keymap.HelpLine{Action: "quit"}, []string{"q"}, "quit", "q", "quit"},
+		{keymap.HelpLine{Action: "none"}, nil, "has no keys", "", "has no keys"},
+	}
+	got := Lines(km)
+	if len(got) != len(want) {
+		t.Fatalf("%d lines, want %d: %+v", len(got), len(want), got)
+	}
+	raw := km.Lines()
+	for i, w := range want {
+		l := got[i]
+		if l.HelpLine != w.HelpLine || !slices.Equal(l.Keys, w.keys) || l.Text != w.text ||
+			l.ShownKeys != w.shownKeys || l.ShownText != w.shownText {
+			t.Errorf("line %d = %+v, want %+v", i, l, w)
+		}
+		if l.HelpLine != raw[i].HelpLine || !slices.Equal(l.Keys, raw[i].Keys) || l.Text != raw[i].Text {
+			t.Errorf("line %d changed what keymap.Lines gives: %+v, was %+v", i, l.Line, raw[i])
+		}
+	}
+	if got := Lines(parse(t)); len(got) != 0 {
+		t.Errorf("a keymap without a help has %d lines: %+v", len(got), got)
+	}
+}
+
+// ShownFirst shows the row's display, else the first key, and with twoWay the
+// keys as Shown shows them: a pair of names.toml once, other keys all.
+func TestShownFirstOfAction(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		row    keymap.ActionContext
+		twoWay bool
+		want   string
+	}{
+		{"one key", keymap.ActionContext{Keys: []string{"ctrl+s"}}, false, "ctrl+s"},
+		{"two keys", keymap.ActionContext{Keys: []string{"enter", "o"}}, false, "↵"},
+		{"two keys, two-way, no pair", keymap.ActionContext{Keys: []string{"enter", "o"}}, true, "↵/o"},
+		{"space", keymap.ActionContext{Keys: []string{"space", "x"}}, false, "spc"},
+		{"function key", keymap.ActionContext{Keys: []string{"f8", "f9"}}, false, "F8"},
+		{"letter", keymap.ActionContext{Keys: []string{"m<letter>", "'<letter>"}}, false, "m<letter>"},
+		{"pair", keymap.ActionContext{Keys: []string{"down", "up"}}, false, "↓"},
+		{"pair, two-way", keymap.ActionContext{Keys: []string{"down", "up"}}, true, "↑↓"},
+		{"pair of arrows, two-way", keymap.ActionContext{Keys: []string{"right", "left"}}, true, "←→"},
+		{"pair with modifiers, two-way", keymap.ActionContext{Keys: []string{"ctrl+down", "ctrl+up"}}, true, "ctrl+↑↓"},
+		{"no pair: modifiers differ, two-way", keymap.ActionContext{Keys: []string{"ctrl+down", "up"}}, true, "ctrl+↓/↑"},
+		{"display wins", keymap.ActionContext{Keys: []string{"ctrl+s"}, Display: "^s"}, false, "^s"},
+		{"display wins, two-way", keymap.ActionContext{Keys: []string{"ctrl+down", "ctrl+up"}, Display: "^↑↓"}, true, "^↑↓"},
+		{"display without keys", keymap.ActionContext{Display: "any"}, false, "any"},
+		{"no keys", keymap.ActionContext{}, false, ""},
+		{"no keys, two-way", keymap.ActionContext{}, true, ""},
+		{"hidden is shown", keymap.ActionContext{Keys: []string{"g", "home"}, Hidden: true}, false, "g"},
+	} {
+		if got := ShownFirstOfAction(c.row, c.twoWay); got != c.want {
+			t.Errorf("%s: ShownFirstOfAction(%+v, %v) = %q, want %q", c.name, c.row, c.twoWay, got, c.want)
 		}
 	}
 }
@@ -289,7 +454,9 @@ func TestText(t *testing.T) {
 		"{other.select} pick":                "F2 pick",
 		"{save} it":                          "^s it",
 		"{list.move:1} too":                  "j/k too",
-		"{list.missing} gone":                " gone",
+		"{list.move} {quiet.scroll}":         "↑↓ ↓/↑", // only move is two-way
+
+		"{list.missing} gone": " gone",
 	} {
 		if got := Text(m, in); got != want {
 			t.Errorf("Text(%q) = %q, want %q", in, got, want)

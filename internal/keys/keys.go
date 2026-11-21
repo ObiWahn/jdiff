@@ -80,7 +80,8 @@ var Spec = keymap.Spec{
 // PopupActions are the actions each popup page names in its borders (the
 // keyBox of package ui): a box panics without a row of each on its page, so
 // the built-in file must have them. GitDiffLine and SearchLine name current
-// and history only while there are some.
+// and history always: their boxes hide the hint while there is none
+// (popup.ActionState.Applies).
 var PopupActions = map[string][]string{
 	HelpPopup:     {"close"},
 	MarksPopup:    {"jump", "delete", "close"},

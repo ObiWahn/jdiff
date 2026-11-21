@@ -83,7 +83,7 @@ everywhere = [{ action = "settings", keys = ["O"] }]
 			t.Errorf("page %s, %s: %+v, want %+v", c.pg, c.k, got, c.want)
 		}
 	}
-	if r := p.Row("settings"); !slices.Equal(r.Label, []string{"settings"}) || r.Help == "" {
+	if r := p.Action("settings"); !slices.Equal(r.Label, []string{"settings"}) || r.Help == "" {
 		t.Errorf("settings lost its words: %+v", r)
 	}
 	if got := (&Map{p}).Text("{settings} close"); got != "O close" {
@@ -95,7 +95,7 @@ everywhere = [{ action = "settings", keys = ["O"] }]
 	if got := p.FirstKeys(Everywhere); !slices.Equal(got, want) {
 		t.Errorf("order: %q, want %q", got, want)
 	}
-	if Builtin().Key(CommitList, "j").Action != "move" || Builtin().Row("settings").Keys[0] != "o" {
+	if Builtin().Key(CommitList, "j").Action != "move" || Builtin().Action("settings").Keys[0] != "o" {
 		t.Errorf("the built-in keys changed")
 	}
 }
@@ -104,8 +104,8 @@ everywhere = [{ action = "settings", keys = ["O"] }]
 func TestUserKeysProblems(t *testing.T) {
 	for _, c := range []struct{ text, want string }{
 		{"everywhere = [", "toml:"},
-		{"x = 1", "incompatible types"}, // keymap: toml's error, jdiff said unknown x
-		{`help = [{ note = "x" }]`, "unknown help"},
+		{"x = 1", "unknown table x"},
+		{`help = [{ note = "x" }]`, "unknown table help"},
 		{`everywhere = [{ action = "quit", keys = ["Q"], label = ["x"] }]`, "unknown everywhere.label"},
 		{`commit_list = [{ action = "anchor", keys = ["x"] }]`, "no action anchor in commit_list"},
 		{`commit_list = [{ action = "move", keys = ["x"] }]`, "move in commit_list takes two keys"},
@@ -136,14 +136,14 @@ func TestLoad(t *testing.T) {
 		}
 	}
 	write(`everywhere = [{ action = "settings", keys = ["O"] }]`)
-	if p, problems := Load(path); len(problems) != 0 || p.Row("settings").Keys[0] != "O" {
-		t.Errorf("a file: %q, problems %q", p.Row("settings").Keys, problems)
+	if p, problems := Load(path); len(problems) != 0 || p.Action("settings").Keys[0] != "O" {
+		t.Errorf("a file: %q, problems %q", p.Action("settings").Keys, problems)
 	}
 	write(`everywhere = [{ action = "x0", keys = ["x"] }]`)
 	if p, problems := Load(path); p != Builtin() || len(problems) != 1 || problems[0] != "no action x0 in everywhere" {
 		t.Errorf("a problem: %p %q", p, problems)
 	}
-	if Builtin().Row("settings").Keys[0] != "o" {
+	if Builtin().Action("settings").Keys[0] != "o" {
 		t.Errorf("the built-in keys changed")
 	}
 }
@@ -158,7 +158,7 @@ func TestHistoryKeysNeedNoDisplay(t *testing.T) {
 		if got := teakeys.Shown(km, c.page, c.action); got != c.want {
 			t.Errorf("%s %s: shown %q, want %q", c.page, c.action, got, c.want)
 		}
-		if r := km.RowsIn(c.page, c.action); len(r) != 1 || r[0].Display != "" {
+		if r := km.ActionsIn(c.page, c.action); len(r) != 1 || r[0].Display != "" {
 			t.Errorf("%s %s: %+v, want one row without a display", c.page, c.action, r)
 		}
 	}
@@ -174,7 +174,7 @@ func TestPopupsCloseOnTheirOpeners(t *testing.T) {
 	for page, opener := range map[string]string{
 		HelpPopup: "help", MarksPopup: "marks", SettingsPopup: "settings", IgnoredHide: "settings", KeysPopup: "settings",
 	} {
-		ks := km.Row(opener).Keys
+		ks := km.Action(opener).Keys
 		if len(ks) == 0 {
 			t.Errorf("%s: the opener %s has no keys", page, opener)
 		}
@@ -185,13 +185,13 @@ func TestPopupsCloseOnTheirOpeners(t *testing.T) {
 		}
 	}
 	// only its own opener: the help does not close on the marks key
-	if got := km.Key(HelpPopup, km.Row("marks").Keys[0]).Action; got != "" {
+	if got := km.Key(HelpPopup, km.Action("marks").Keys[0]).Action; got != "" {
 		t.Errorf("the help's page takes the marks key: %q", got)
 	}
 	for _, c := range []struct{ page, opener, action string }{
 		{MarksPopup, "marks", "delete"}, {SettingsPopup, "settings", "toggle"}, {IgnoredHide, "settings", "add"}, {KeysPopup, "settings", "add"},
 	} {
-		k := km.Row(c.opener).Keys[0]
+		k := km.Action(c.opener).Keys[0]
 		text := c.page + " = [{ action = " + `"` + c.action + `"` + ", keys = [" + `"` + strings.ReplaceAll(k, `\`, `\\`) + `"` + "] }]"
 		if _, problems := km.WithUser(text); len(problems) != 1 || !strings.Contains(problems[0], "key "+k+" has two actions in "+c.page) {
 			t.Errorf("%s: problems %q, want one in %s", text, problems, c.page)
@@ -206,7 +206,7 @@ func TestPopupActions(t *testing.T) {
 	km := Builtin()
 	for page, actions := range PopupActions {
 		for _, a := range actions {
-			if rows := km.View(page).Rows(a); len(rows) == 0 || len(rows[0].Label) == 0 {
+			if rows := km.View(page).Actions(a); len(rows) == 0 || len(rows[0].Label) == 0 {
 				t.Errorf("page %s, action %s: no row, or no label for the border: %+v", page, a, rows)
 			}
 		}

@@ -16,6 +16,10 @@
 //
 // Hidden says whether a character is hidden; Expand is the lower level of Text,
 // for a caller that lays out a line in parts; Joiners gives the emoji joiners.
+//
+// Make text safe before it is measured or styled. Which call for which task, and
+// what not to write by hand, is in .claude/usage/termsafe.md at the root of the
+// repository; the examples next to this package run as tests.
 package termsafe
 
 import (
@@ -58,8 +62,8 @@ func Hidden(r rune) bool {
 // Joiners returns the byte offsets of the joiners in s that join two emoji into
 // one sign. They are not drawn, so that the sign shows as its emoji: terminals
 // that cannot join emoji draw it so, wider than one sign, and the panes would
-// not line up. A joiner elsewhere, as between letters, is invisible, a hidden
-// character.
+// not line up. A joiner elsewhere, as between letters or at the very end of s,
+// where it joins nothing, is invisible, a hidden character.
 func Joiners(s string) []int {
 	var out []int
 	for i, r := range s {
@@ -67,11 +71,11 @@ func Joiners(s string) []int {
 			continue
 		}
 		prev, _ := utf8.DecodeLastRuneInString(s[:i])
-		next, _ := utf8.DecodeRuneInString(s[i+utf8.RuneLen(zwj):])
+		next, n := utf8.DecodeRuneInString(s[i+utf8.RuneLen(zwj):])
 		// Emoji are symbols; the one before may end in the selector of its
-		// emoji form or a skin tone.
+		// emoji form or a skin tone. At the end of s no rune follows (n is 0).
 		if (unicode.Is(unicode.So, prev) || prev == '️' || prev >= 0x1f3fb && prev <= 0x1f3ff) &&
-			unicode.Is(unicode.So, next) {
+			n > 0 && unicode.Is(unicode.So, next) {
 			out = append(out, i)
 		}
 	}

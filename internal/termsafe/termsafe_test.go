@@ -33,11 +33,10 @@ func TestJoiners(t *testing.T) {
 			t.Errorf("Joiners(%q) = %v, want none", s, got)
 		}
 	}
-	// A joiner after an emoji at the very end counts too: no rune follows, and
-	// the replacement character that decoding gives is a symbol. Kept as the code
-	// was when it moved here, so that no output changes.
-	if got := Joiners("👨\u200d"); !slices.Equal(got, []int{4}) {
-		t.Errorf("Joiners at the end of the text = %v, want [4]", got)
+	// A joiner after an emoji at the very end joins nothing: no rune follows, so
+	// it is hidden, as a joiner between letters is.
+	if got := Joiners("👨\u200d"); len(got) != 0 {
+		t.Errorf("Joiners at the end of the text = %v, want none", got)
 	}
 }
 
@@ -54,6 +53,7 @@ func TestText(t *testing.T) {
 		"a\u202eb":         "a☠b",
 		"a\u200db":         "a☠b",
 		family:             "👨👩👧",
+		"👨‍":               "👨☠",
 		"a\u00a0b":         "a\u00a0b",
 		"a\u3000b":         "a\u3000b",
 		"line\r\n":         "line☠☠",
