@@ -208,33 +208,13 @@ func splitList(height, n int, showBox bool) (list, box int) {
 	return list, box
 }
 
-// box renders lines in a rounded box width columns wide and height lines
-// high, with title in the top border. Lines that do not fit are cut. The
-// boxes of files and commits use it; popups draw their borders through
-// popupFrame.
-func box(t *theme.Theme, width, height int, title string, lines []string) string {
-	border := t.Decoration
-	title = ansi.Truncate(title, max(width-4, 0), "")
-	return border.Render("╭─") + title + border.Render(strings.Repeat("─", max(width-3-ansi.StringWidth(title), 0))+"╮") + "\n" +
-		boxRows(t, width, height, lines) +
-		border.Render("╰"+strings.Repeat("─", max(width-2, 0))+"╯") + "\n"
-}
-
-// boxRows renders the rows between the borders of a box width columns wide
-// and height lines high: lines, cut with … where they do not fit, padded
-// with empty rows.
-func boxRows(t *theme.Theme, width, height int, lines []string) string {
-	border := t.Decoration
-	inner := max(width-4, 0) // border and a space on each side
-	var b strings.Builder
-	for i := range height - 2 {
-		line := ""
-		if i < len(lines) {
-			line = ansi.Truncate(lines[i], inner, "…")
-		}
-		b.WriteString(border.Render("│") + " " + pad(line, inner, lipgloss.NewStyle()) + " " + border.Render("│") + "\n")
-	}
-	return b.String()
+// box renders lines in a box width columns wide and height lines high, with
+// title in style in the top border, as popup.Frame draws it: lines that do not
+// fit are cut with …, missing ones are empty rows. The boxes of files and
+// commits use it.
+func box(t *theme.Theme, width, height int, title string, style lipgloss.Style, lines []string) string {
+	f := popup.Frame{Title: title, Styles: popup.Styles{Border: t.Decoration, Title: style}}
+	return f.Render(strings.Join(lines, "\n"), popup.Layout{Outer: geom.Size{W: width, H: height}}) + "\n"
 }
 
 // popupRoom is the most a popup may take: the width of the screen, its height
@@ -713,7 +693,7 @@ func (g *SizeGuard) frame() string {
 	}
 	notice := strings.Join(lines, "\n")
 	if w <= g.width && len(lines)+2 <= g.height {
-		notice = strings.TrimSuffix(box(g.cfg.Theme, w, len(lines)+2, "", lines), "\n")
+		notice = strings.TrimSuffix(box(g.cfg.Theme, w, len(lines)+2, "", lipgloss.NewStyle(), lines), "\n")
 	}
 	// Without room for all of it, it is cut.
 	rows := strings.Split(lipgloss.Place(g.width, g.height, lipgloss.Center, lipgloss.Center, notice), "\n")

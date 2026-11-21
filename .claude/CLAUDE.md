@@ -3,7 +3,7 @@
 ## Before writing code
 
 - Look for related helpers first and use or extend them instead of writing the same thing again:
-  e.g. `lineInput` (with `cancels`), `inputBox`, `box`, `popupFrame`, `overlay`/`overlayAt`,
+  e.g. `lineInput` (with `cancels`), `inputBox`, `box` (a `popup.Frame`), `overlay`/`overlayAt`,
   `listPopup` (a `popup.ListBox`: a list with a cursor, or with `hideCursor` a text to scroll),
   `keyBox`/`inputKeyBox` (a box held once, its hints by `SetState`, its keys by `SetKeys`),
   `windowAt`/`windowAround`, `statusText`/`statusLine`, `toggle`/`saveState`, `termsafe.Text`,

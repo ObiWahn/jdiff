@@ -973,13 +973,13 @@ func (d *Diff) previewStart(e *fileEntry, screen []sline, at map[sline]int) int 
 // the context of the first change, or where pgup and pgdn scrolled it.
 func (d *Diff) preview(e *fileEntry, height int) string {
 	t := d.cfg.Theme
-	title := t.Heading.Render(" " + e.name() + " ")
+	title := e.name()
 	if e.Binary {
-		return box(t, d.width, height, title, []string{t.Hint.Render("binary file")})
+		return box(t, d.width, height, title, t.Heading, []string{t.Hint.Render("binary file")})
 	}
 	a := d.diffOf(e)
 	if len(a.view) == 0 { // empty on both sides
-		return box(t, d.width, height, title, nil)
+		return box(t, d.width, height, title, t.Heading, nil)
 	}
 	lo := d.previewLayout(e)
 	screen, at := a.screenLines(lo.shape)
@@ -988,7 +988,7 @@ func (d *Diff) preview(e *fileEntry, height int) string {
 	for i := from; i < len(screen) && len(lines) < height-2; i++ {
 		lines = append(lines, a.render(screen[i], false, lo))
 	}
-	return box(t, d.width, height, title, lines)
+	return box(t, d.width, height, title, t.Heading, lines)
 }
 
 func (d *Diff) View() tea.View { return tea.NewView(d.frame()) }

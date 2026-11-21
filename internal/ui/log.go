@@ -768,5 +768,5 @@ func (l *Log) messageBox(c gitsrc.Commit, height int) string {
 			lines[n-1] = t.Hint.Render("…")
 		}
 	}
-	return box(t, l.width, height, t.CommitHash.Render(" "+c.Hash+" "), lines)
+	return box(t, l.width, height, c.Hash, t.CommitHash, lines)
 }
