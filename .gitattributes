@@ -1,2 +1,11 @@
-# Shell scripts that jdiff embeds and prints: LF, also in Windows checkouts.
+# Files that jdiff embeds (go:embed) and prints or parses: LF, also in Windows
+# checkouts, so that the bytes in the program, and the tests that match their
+# text, do not depend on the platform.
 shell/* text eol=lf
+LICENSE text eol=lf
+LICENSE-THIRD-PARTY text eol=lf
+README.md text eol=lf
+doc/*.md text eol=lf
+internal/keys/keybindings.toml text eol=lf
+internal/libkeys/defaults.toml text eol=lf
+internal/teakeys/names.toml text eol=lf
