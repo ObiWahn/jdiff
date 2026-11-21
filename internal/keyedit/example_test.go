@@ -61,8 +61,8 @@ func ExampleNew() {
 	// Output:
 	// ╭─ keybindings ─ ↵ set · esc close · a add · ⌫ built-in · del all built-in ─╮
 	// │                                                                           │
-	// │ ▶   list  ↵         open the mail                                         │
-	// │     list  q/ctrl+c  quit                                                  │
+	// │ ▶  list  ↵         open the mail                                          │
+	// │    list  q/ctrl+c  quit                                                   │
 	// │                                                                           │
 	// ╰─────────────────────────────────────────────────────────────── * changed ─╯
 }

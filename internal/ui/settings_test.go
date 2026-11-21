@@ -503,7 +503,7 @@ func TestSettingsKeymap(t *testing.T) {
 		return string(data)
 	}
 	view := func() string { return ansi.Strip(s.frame()) } // a message shows in the bottom border
-	if v := view(); !strings.Contains(v, "keybindings") || !strings.Contains(v, "* diff_view") {
+	if v := view(); !strings.Contains(v, "keybindings") || !strings.Contains(v, "*diff_view") {
 		t.Errorf("the list does not show, or not fold as changed:\n%s", v)
 	}
 
@@ -575,7 +575,7 @@ func TestSettingsKeymap(t *testing.T) {
 	// The keys apply at once: on the page, in the settings and in the help.
 	keymapTo(t, s, "everywhere", "wrap", "w")
 	pressRoot(s, "enter", "Z")
-	if v := view(); !regexp.MustCompile(`\* everywhere +Z`).MatchString(v) { // the page column is as wide as the longest table
+	if v := view(); !regexp.MustCompile(`\*everywhere +Z`).MatchString(v) { // the page column is as wide as the longest table
 		t.Errorf("Z: not marked as changed:\n%s", v)
 	}
 	pressRoot(s, "esc")
@@ -601,6 +601,15 @@ func TestSettingsKeymap(t *testing.T) {
 
 // D asks, and y moves keybindings.toml to keybindings.toml.bak: the built-in
 // keys apply at once; n and esc keep it.
+// The cursor of the keys dialog is the theme's, as in the other lists, not the
+// bold of the library's default.
+func TestKeysDialogCursorIsThemed(t *testing.T) {
+	s, _ := openKeymap(t, 120, 40, "")
+	if want := s.cfg.Theme.CursorArrow.Render("▶ "); !strings.Contains(s.frame(), want) {
+		t.Errorf("the dialog's cursor is not drawn in the theme's cursor-arrow-style (%q):\n%s", want, ansi.Strip(s.frame()))
+	}
+}
+
 func TestSettingsKeymapReset(t *testing.T) {
 	const mine = "# mine\neverywhere = [{ action = \"wrap\", keys = [\"Z\"] }]\n"
 	s, dir := openKeymap(t, 120, 40, mine)
@@ -624,7 +633,7 @@ func TestSettingsKeymapReset(t *testing.T) {
 	if cfg.Keys != keys.Builtin() {
 		t.Errorf("D y: the built-in keys do not apply")
 	}
-	if v := ansi.Strip(s.frame()); strings.Contains(v, "* everywhere") || !strings.Contains(v, " keybindings.toml is now keybindings.toml.bak: the built-in keys apply ─╯") {
+	if v := ansi.Strip(s.frame()); strings.Contains(v, "*everywhere") || !strings.Contains(v, " keybindings.toml is now keybindings.toml.bak: the built-in keys apply ─╯") {
 		t.Errorf("D y: a row still marked changed, or no message in the bottom border:\n%s", v)
 	}
 	pressRoot(s, "D")

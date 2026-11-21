@@ -244,7 +244,7 @@ func TestSet(t *testing.T) {
 	if !slices.Equal(s.saves, []string{"t0 x0 [z]"}) || keysIn(m, "t0", "x0") != "[z]" {
 		t.Errorf("saves %q, keys of x0 %s", s.saves, keysIn(m, "t0", "x0"))
 	}
-	if got := rows(m)[0]; got != "* t0  z          h0" {
+	if got := rows(m)[0]; got != "*t0  z          h0" {
 		t.Errorf("row %q: want the new key and *", got)
 	}
 	if got := rows(before)[0]; got != "t0  a          h0" {
@@ -510,7 +510,7 @@ func TestViewSweep(t *testing.T) {
 		for h := smallest; h <= allFit+2; h++ {
 			m, _ := open(t)
 			mid, _ := press(m.SetSize(geom.Size{W: w, H: h}), downs(2)...)
-			if !strings.Contains(ansi.Strip(mid.View()), "▶   t0  m<letter>") {
+			if !strings.Contains(ansi.Strip(mid.View()), "▶  t0  m<letter>") {
 				t.Errorf("%dx%d: the cursor's row in the middle is not shown\n%s", w, h, ansi.Strip(mid.View()))
 			}
 			m, _ = press(m.SetSize(geom.Size{W: w, H: h}), downs(4)...)
@@ -528,9 +528,31 @@ func TestViewSweep(t *testing.T) {
 					t.Errorf("%dx%d: no bottom border: %q", w, h, ls[len(ls)-1])
 				}
 			}
-			if !strings.Contains(ansi.Strip(m.View()), "▶   t1  j/k") {
+			if !strings.Contains(ansi.Strip(m.View()), "▶  t1  j/k") {
 				t.Errorf("%dx%d: the cursor's row is not shown\n%s", w, h, ansi.Strip(m.View()))
 			}
 		}
+	}
+}
+
+// The mark of a changed row is the one column in front of its table, glued to
+// it: "▶ *t0" under the cursor, a blank in its place on the other rows, so the
+// list does not keep a wider gap than the mark needs.
+func TestChangedMarkIsOneColumnBesideTheTable(t *testing.T) {
+	m, _ := open(t)
+	m, _ = press(m, enter)
+	m, _ = press(m, letter('z')) // the first row is changed, and under the cursor
+	rows := strings.Split(ansi.Strip(m.SetSize(geom.Size{W: 80, H: 12}).View()), "\n")
+	var got []string
+	for _, r := range rows {
+		if i := strings.Index(r, "t0"); i >= 0 {
+			got = append(got, strings.TrimLeft(r[:i], "│ "))
+		}
+	}
+	if len(got) < 3 || got[0] != "▶ *" || got[1] != "" || got[2] != "" {
+		t.Fatalf("the text in front of t0 on each row: %q\n%s", got, strings.Join(rows, "\n"))
+	}
+	if !strings.Contains(strings.Join(rows, "\n"), "│    t0  b/c") {
+		t.Errorf("an unchanged row has more than the cursor's column and one for the mark:\n%s", strings.Join(rows, "\n"))
 	}
 }

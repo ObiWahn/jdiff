@@ -17,10 +17,12 @@ import (
 	"jdiff/internal/keyedit"
 	"jdiff/internal/keymap"
 	"jdiff/internal/keys"
+	"jdiff/internal/listview"
 	"jdiff/internal/overlay"
 	"jdiff/internal/popup"
 	"jdiff/internal/teakeys"
 	"jdiff/internal/termsafe"
+	"jdiff/internal/theme"
 )
 
 // settingOption is a line of the settings popup: the key that toggles it
@@ -541,6 +543,14 @@ func (p *SettingsPopup) frame() string {
 	return inputPopup(p.width, p.inputBox.SetTitle(name), termsafe.Text(p.input.text), p.inputErr, true).over(t, view, p.width)
 }
 
+// keysListStyles is the look of the rows of the keys dialog: the library's, with
+// the cursor of the theme, as in the other lists.
+func keysListStyles(t *theme.Theme) listview.MarkerStyles {
+	ls := listview.DefaultMarkerStyles()
+	ls.Cursor = listview.MarkerConfig{Glyph: "▶ ", Style: t.CursorArrow}
+	return ls
+}
+
 // newDialog returns the keys dialog on the keys that apply now: it saves and
 // resets through the configuration, which writes the user's file.
 func (p *SettingsPopup) newDialog() keyedit.Model {
@@ -559,6 +569,7 @@ func (p *SettingsPopup) newDialog() keyedit.Model {
 			return applied(p.cfg.SetKeys(page, action, rows))
 		},
 		Reset:  func() (*keymap.Keymap, error) { return applied(p.cfg.ResetKeys()) },
+		List:   keysListStyles(p.cfg.Theme),
 		Styles: popupStyles(p.cfg.Theme),
 	}, p.cfg.Keys.Keymap).SetSize(popupRoom(p.width, p.height))
 }

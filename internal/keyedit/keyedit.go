@@ -175,8 +175,8 @@ func shownKeys(km *keymap.Keymap, row keymap.ActionContext) string {
 	return teakeys.ShownOfAction(row, km.TwoWay(row.Name))
 }
 
-// texts returns lines as the list shows them: * for a changed row, its
-// table, its keys as shownKeys shows them and its help, the columns aligned,
+// texts returns lines as the list shows them: * for a changed row, in the one
+// column in front of its table (a blank for the others), its table, its keys as shownKeys shows them and its help, the columns aligned,
 // and the width of the widest, which the popup keeps while the list scrolls
 // (View pads the rows to it).
 func texts(km *keymap.Keymap, lines []line) ([]string, int) {
@@ -194,7 +194,7 @@ func texts(km *keymap.Keymap, lines []line) ([]string, int) {
 		if l.changed {
 			mark = "*"
 		}
-		out[i] = mark + " " + pad(l.table, tableW) + "  " + pad(shown[i], keysW) + "  " + km.Text(l.row.Help)
+		out[i] = mark + pad(l.table, tableW) + "  " + pad(shown[i], keysW) + "  " + km.Text(l.row.Help)
 		w = max(w, ansi.StringWidth(out[i]))
 	}
 	return out, w
